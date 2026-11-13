@@ -18,7 +18,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
 
-    "baseUrl": ".",
     "paths": {
       "@kidase/shared": ["../../packages/shared/src/index.ts"],
       "@kidase/shared/*": ["../../packages/shared/src/*"]

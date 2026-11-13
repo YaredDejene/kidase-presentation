@@ -1,18 +1,33 @@
-# Weekly dependency PRs. Expo packages are grouped because the SDK pins them to one another;
-# updating them one at a time produces PRs that expo-doctor rejects.
+# Weekly dependency PRs.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 3
-    # react and react-dom are held at one version by pnpm.overrides and move only with the Expo SDK.
     ignore:
+      # The Expo SDK pins these (and react, held by pnpm.overrides) to exact versions, and
+      # expo-doctor fails on anything else. Update them with `npx expo install --fix` when
+      # upgrading the SDK, not through Dependabot.
       - dependency-name: react
       - dependency-name: react-dom
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@react-native*/*"
+      # Toolchain majors need code changes (TypeScript 7 drops baseUrl, Vite 8, Vitest 5);
+      # do them as a planned upgrade. Minor and patch updates still come weekly.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: vite
+        update-types: ["version-update:semver-major"]
+      - dependency-name: vitest
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
     groups:
-      expo:
-        patterns: ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "@react-native*/*"]
       fastify:
         patterns: ["fastify", "@fastify/*"]
       dev:
