@@ -10,6 +10,9 @@ hide:
 
 You need a web browser and nothing else. kidase.org asks for no account and no install.
 
+<video class="video" controls preload="none" playsinline poster="img/video-poster.jpg" src="https://yareddejene.github.io/kidase-media/kidase-guide.mp4" aria-label="kidase.org video tour"></video>
+<p class="video-link">Video tour: <a href="https://yareddejene.github.io/kidase-media/kidase-guide.mp4">https://yareddejene.github.io/kidase-media/kidase-guide.mp4</a></p>
+
 <div class="grid cards" markdown>
 
 -   **On the church screen**

@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "kidase-presentation"
-version = "1.0.25"
+version = "1.0.26"
 dependencies = [
  "serde",
  "serde_json",
