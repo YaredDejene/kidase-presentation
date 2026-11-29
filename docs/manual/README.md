@@ -28,3 +28,4 @@ To host it elsewhere, change `site_url` and the two `alternate` links in both `z
 
 - Write `1&#47;2` instead of `1/2`; Zensical turns `1/2` into ½.
 - Screenshots in `*/docs/img/` come from kidase.org on 2026-11-29.
+- The Home page video lives in the public repo YaredDejene/kidase-media (GitHub Pages), not here. To replace it, push a file with a new name there and update the `src` in both `index.md` files.

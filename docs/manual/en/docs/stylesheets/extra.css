@@ -12,3 +12,10 @@
   .md-typeset tr { break-inside: avoid; }
   .md-typeset h1, .md-typeset h2, .md-typeset h3, .md-typeset dt { break-after: avoid; }
 }
+
+.md-typeset .video { display: block; width: 100%; aspect-ratio: 1280 / 548; border-radius: .4rem; background: #000; margin: 1em 0; }
+.md-typeset .video-link { display: none; }
+@media print {
+  .md-typeset .video { display: none; }
+  .md-typeset .video-link { display: block; }
+}
