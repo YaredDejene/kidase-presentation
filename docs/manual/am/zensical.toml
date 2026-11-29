@@ -1,0 +1,27 @@
+[project]
+site_name = "ቅዳሴ · የተጠቃሚ መመሪያ"
+site_description = "ቅዳሴን ለመከታተል፣ የዕለቱን ምንባባት ለማየትና በቤተ ክርስቲያን ስክሪን ለማሳየት kidase.orgን እንዴት መጠቀም እንደሚቻል"
+site_url = "https://kidase.org/manual/am/"
+extra_css = ["stylesheets/extra.css"]
+nav = [
+  { "መግቢያ" = "index.md" },
+  { "በቤተ ክርስቲያን" = ["church-setup.md", "presenting.md", "export-share.md"] },
+  { "ለግል አጠቃቀም" = "on-your-phone.md" },
+  { "ማጣቀሻ" = ["settings.md", "faq.md"] },
+]
+
+[project.theme]
+language = "am"
+custom_dir = "overrides"
+features = ["navigation.tabs", "navigation.instant", "navigation.footer", "search.highlight", "toc.follow"]
+
+[project.theme.palette]
+primary = "red"
+accent = "amber"
+
+# The language switcher. Paths assume the manual lives at kidase.org/manual/.
+[project.extra]
+alternate = [
+  { name = "English", link = "/manual/en/", lang = "en" },
+  { name = "አማርኛ", link = "/manual/am/", lang = "am" },
+]
