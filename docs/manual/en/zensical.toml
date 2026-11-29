@@ -1,0 +1,26 @@
+[project]
+site_name = "Kidase · User Manual"
+site_description = "How to use kidase.org to follow the Kidase, check the day's readings and project the liturgy in church"
+site_url = "https://kidase.org/manual/en/"
+extra_css = ["stylesheets/extra.css"]
+nav = [
+  { "Home" = "index.md" },
+  { "In church" = ["church-setup.md", "presenting.md", "export-share.md"] },
+  { "Personal use" = "on-your-phone.md" },
+  { "Reference" = ["settings.md", "faq.md"] },
+]
+
+[project.theme]
+language = "en"
+features = ["navigation.tabs", "navigation.instant", "navigation.footer", "search.highlight", "toc.follow"]
+
+[project.theme.palette]
+primary = "red"
+accent = "amber"
+
+# The language switcher. Paths assume the manual lives at kidase.org/manual/.
+[project.extra]
+alternate = [
+  { name = "English", link = "/manual/en/", lang = "en" },
+  { name = "አማርኛ", link = "/manual/am/", lang = "am" },
+]

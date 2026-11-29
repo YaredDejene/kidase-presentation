@@ -387,8 +387,11 @@ export const App: React.FC = () => {
   type MenuItem = { label: string; icon: React.ReactNode; run: () => void };
   const themeItem: MenuItem = { label: isDark ? t.themeLight : t.themeDark, icon: isDark ? <I.Sun /> : <I.Moon />, run: () => setTheme(v => v === 'dark' ? 'light' : 'dark') };
   const adminItem: MenuItem = { label: t.admin, icon: <I.Users />, run: () => setScreen('admin') };
+  // The manual has English and Amharic only.
+  const manualItem: MenuItem = { label: t.manual, icon: <I.Help />, run: () => window.open(`/manual/${uiLang === 'am' ? 'am' : 'en'}/`, '_blank', 'noopener') };
   const desktopMoreItems: MenuItem[] = [
     { label: `${t.shortcuts} (?)`, icon: <I.Help />, run: () => setHelpOpen(true) },
+    manualItem,
     themeItem,
     adminItem,
   ];
@@ -407,6 +410,7 @@ export const App: React.FC = () => {
   const moreItems: MenuItem[] = [
     { label: t.context, icon: <I.Info />, run: () => setInfoOpen(true) },
     { label: t.exportTip, icon: <I.Download />, run: () => setExportOpen(true) },
+    manualItem,
     themeItem,
     adminItem,
   ];

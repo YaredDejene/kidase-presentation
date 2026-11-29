@@ -1,0 +1,14 @@
+/* Language color preview: text on black, as on the slides */
+.slide-chip { print-color-adjust: exact; -webkit-print-color-adjust: exact; background: #000; padding: .15em .6em; border-radius: .3em; font-weight: 600; white-space: nowrap; }
+.dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; border: 1px solid #0004; vertical-align: -.05em; margin-right: .35em; }
+/* PDF: chapters flow on; only the title page stands alone. Cap screenshots so text can share their page. */
+@media print {
+  .title-page { break-after: page; }
+  .md-typeset h1 { margin-top: 1.6em; }
+  .md-typeset img { max-height: 7.5cm; width: auto; }
+  /* Tables sit in scroll boxes, which Chrome won't split across pages. */
+  .md-typeset__scrollwrap, .md-typeset__table { overflow: visible !important; }
+  .md-typeset table:not([class]) { display: table; break-inside: auto; }
+  .md-typeset tr { break-inside: avoid; }
+  .md-typeset h1, .md-typeset h2, .md-typeset h3, .md-typeset dt { break-after: avoid; }
+}

@@ -5,4 +5,6 @@
 ## Pages
 
 - [Kidase viewer](https://kidase.org/): pick a date, languages and country, then present or export the slides.
+- [User manual, English](https://kidase.org/manual/en/): checking the day's readings, following the Kidase on a phone, setting up the church screen, every setting.
+- [User manual, Amharic](https://kidase.org/manual/am/): the same guide in Amharic.
 - [Sitemap](https://kidase.org/sitemap.xml)
