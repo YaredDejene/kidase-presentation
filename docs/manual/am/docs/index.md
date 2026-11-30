@@ -11,7 +11,6 @@ hide:
 የሚያስፈልግዎ የድረ ገጽ ማሰሻ (browser) ብቻ ነው። መለያ (account) መክፈትም ሆነ ምንም መጫን አያስፈልግም።
 
 <video class="video" controls preload="none" playsinline poster="img/video-poster.jpg" src="https://yareddejene.github.io/kidase-media/kidase-guide.mp4" aria-label="የkidase.org ቪዲዮ መመሪያ"></video>
-<p class="video-link">የቪዲዮ መመሪያ፦ <a href="https://yareddejene.github.io/kidase-media/kidase-guide.mp4">https://yareddejene.github.io/kidase-media/kidase-guide.mp4</a></p>
 
 <div class="grid cards" markdown>
 
