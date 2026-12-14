@@ -129,19 +129,25 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
             <div>
               <h3 style={h3}>{p.t.languages}</h3>
               <p style={{ ...sub, marginBottom: 6 }}>{p.t.langSub(p.capacity)}</p>
-              {p.languages.map(l => {
-                const on = p.activeSlots.includes(l.slot);
-                const blocked = !on && p.activeSlots.length >= p.capacity;
-                return (
-                  <div key={l.slot} onClick={() => p.toggleLang(l.slot)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '7px 0', cursor: blocked ? 'not-allowed' : 'pointer', opacity: blocked ? 0.4 : 1 }}>
-                    <span style={{ width: 14, height: 14, borderRadius: '50%', background: l.color ?? DEFAULT_LANG_COLORS[l.slot], boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.25)', flexShrink: 0 }} />
-                    <div style={{ flex: 1 }}>
-                      <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>{langName(p.uiLang, l.name)}</span>
-                    </div>
-                    <div style={switchTrack(on)}><span style={switchKnob(on)} /></div>
-                  </div>
-                );
-              })}
+              {/* A dropdown, so the drawer stays short however many languages there are. */}
+              <details className="lang-pick">
+                <summary style={{ ...sel, display: 'block', lineHeight: '38px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {p.languages.filter(l => p.activeSlots.includes(l.slot)).map(l => langName(p.uiLang, l.name)).join(', ') || '—'}
+                </summary>
+                <div style={{ maxHeight: 280, overflowY: 'auto', marginTop: 6, padding: '4px 12px', border: '1px solid var(--border)', borderRadius: 8 }}>
+                  {p.languages.map(l => {
+                    const on = p.activeSlots.includes(l.slot);
+                    const blocked = !on && p.activeSlots.length >= p.capacity;
+                    return (
+                      <label key={l.slot} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '7px 0', cursor: blocked ? 'not-allowed' : 'pointer', opacity: blocked ? 0.4 : 1 }}>
+                        <input type="checkbox" checked={on} disabled={blocked} onChange={() => p.toggleLang(l.slot)} style={{ width: 16, height: 16, margin: 0, accentColor: 'var(--accent)' }} />
+                        <span style={{ width: 14, height: 14, borderRadius: '50%', background: l.color ?? DEFAULT_LANG_COLORS[l.slot], boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.25)', flexShrink: 0 }} />
+                        <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>{langName(p.uiLang, l.name)}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </details>
             </div>
 
             {/* country: patriarch and country placeholders */}

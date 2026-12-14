@@ -1,13 +1,28 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import '@fontsource-variable/noto-serif-ethiopic';
+// Arabic letters only: everything else is covered by the Ethiopic font first, so only the Arabic subset ever loads.
+import '@fontsource-variable/noto-naskh-arabic';
 import type { TemplateDefinition, EnabledLanguage } from '../domain/entities/Template';
 import type { SlideBlock, SlideTitle } from '../domain/entities/Slide';
 import { firstText } from '../domain/entities/Presentation';
 import { computeFontScaleFactor } from './fontScale';
 import { wordGapEm } from './layoutMetrics';
 
+/** Bundled with both apps for Arabic letters, which the Ethiopic font lacks. */
+export const ARABIC_SLIDE_FONT = "'Noto Naskh Arabic Variable'";
 /** Bundled with both apps so text wraps identically on every platform. */
-export const SLIDE_FONT = "'Noto Serif Ethiopic Variable'";
+export const SLIDE_FONT = `'Noto Serif Ethiopic Variable', ${ARABIC_SLIDE_FONT}`;
+
+/**
+ * Fetches the Arabic font now. The browser asks for it only once Arabic is laid out, which is too
+ * late for an export that measures a slide right after mounting it.
+ */
+export async function loadArabicFont(): Promise<void> {
+  try { await document.fonts?.load(`16px ${ARABIC_SLIDE_FONT}`, '\u0628'); } catch { /* falls back to a system font */ }
+}
+
+/** Template 'left' means the start of the line, so right-to-left text (Arabic) starts on the right. */
+export const startAlign = <A extends string>(alignment: A) => (alignment === 'left' ? 'start' : alignment);
 /** Templates name fonts that may not be installed (e.g. Nyala); the bundled font goes first. */
 const withSlideFont = (family: string) => `${SLIDE_FONT}, ${family}`;
 
@@ -37,7 +52,7 @@ const MIN_FOOTER_FIT = 0.6;
  * One decision per slide, so every language looks the same: when all blocks
  * are long they keep the template alignment; if any is short (few lines, or
  * narrow columns), or justifying stretches a word gap too far, they all drop
- * justify for left. Lines wrap "pretty" either way: the first line runs to
+ * justify for left (right in a right-to-left script). Lines wrap "pretty" either way: the first line runs to
  * the edge and no word sits alone on the last. Neither change alters the
  * line count.
  */
@@ -57,7 +72,7 @@ function alignTexts(root: HTMLElement): void {
   }
   const apply = (justify: boolean) => {
     for (const el of texts) el.style.setProperty('text-wrap-style', 'pretty');
-    for (const el of justified) el.style.textAlign = justify ? 'justify' : 'left';
+    for (const el of justified) el.style.textAlign = justify ? 'justify' : 'start';
   };
   apply(allLong);
   if (allLong && justified.some(el => wordGapEm(el) > MAX_WORD_GAP_EM)) apply(false);
@@ -185,11 +200,13 @@ export const SlideView: React.FC<SlideViewProps> = React.memo(({
       <div
         key={langDef.slot}
         data-slide-text={langDef.alignment}
+        // Right-to-left scripts (Arabic) take their direction from the text itself.
+        dir="auto"
         style={{
           fontSize: `calc(var(--fit) * ${langDef.fontSize * scale}px)`,
           fontFamily: withSlideFont(langDef.fontFamily),
           color: langDef.color,
-          textAlign: langDef.alignment,
+          textAlign: startAlign(langDef.alignment),
           lineHeight: langDef.lineHeight,
           whiteSpace: 'pre-wrap',
           flexShrink: 0,
@@ -248,6 +265,8 @@ export const SlideView: React.FC<SlideViewProps> = React.memo(({
         footerParts.push(
           <span
             key={`footer-${langDef.slot}`}
+            // Keeps an Arabic part's punctuation on its own side of a footer that mixes languages.
+            dir="auto"
             style={{ fontFamily: withSlideFont(langDef.fontFamily), color: langDef.color }}
           >
             {/* The footer title takes the header title's color; the text keeps its language color. */}
