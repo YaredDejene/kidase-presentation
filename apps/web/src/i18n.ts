@@ -68,9 +68,10 @@ export const TI_WEEKDAYS = ['ሰንበት', 'ሰኑይ', 'ሰሉስ', 'ረቡዕ
 export const ethDateText = (ui: UiLang, ec: { year: number; month: number; day: number }) =>
   `${ETH_MONTHS[ui][ec.month - 1]} ${ec.day}, ${ec.year}`;
 
-/** Liturgy language names for the Amharic and Tigrinya interfaces, keyed by the English name. */
-const LANG_NAMES: Record<string, { am: string; ti: string }> = {
+/** Liturgy language names for the interface, keyed by the stored English name; `en` only where the stored name reads poorly. */
+const LANG_NAMES: Record<string, { en?: string; am: string; ti: string }> = {
   "Ge'ez": { am: 'ግዕዝ', ti: 'ግዕዝ' }, Geez: { am: 'ግዕዝ', ti: 'ግዕዝ' },
+  'Geez Transliteration': { en: 'Geez in English Alphabet', am: 'ግዕዝ በእንግሊዝኛ ፊደል', ti: 'ግዕዝ ብእንግሊዝኛ ፊደል' },
   Amharic: { am: 'አማርኛ', ti: 'ኣምሓርኛ' },
   Tigrinya: { am: 'ትግርኛ', ti: 'ትግርኛ' }, Tigrigna: { am: 'ትግርኛ', ti: 'ትግርኛ' },
   English: { am: 'እንግሊዝኛ', ti: 'እንግሊዝኛ' },
@@ -79,7 +80,7 @@ const LANG_NAMES: Record<string, { am: string; ti: string }> = {
   Swedish: { am: 'ስዊድንኛ', ti: 'ሽወደንኛ' },
 };
 /** A liturgy language's name in the interface language; unknown names stay as given. */
-export const langName = (ui: UiLang, name: string) => (ui === 'en' ? name : LANG_NAMES[name]?.[ui] ?? name);
+export const langName = (ui: UiLang, name: string) => LANG_NAMES[name]?.[ui] ?? name;
 
 /** Short chip label per language slot. */
 export const LANG_BY_SLOT: Record<string, { short: string }> = {

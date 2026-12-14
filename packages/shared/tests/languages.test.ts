@@ -1,11 +1,30 @@
 import { describe, it, expect } from 'vitest';
-import { LANG_SLOTS, firstText, type LangSlot } from '../src/domain/entities/Presentation';
+import { LANG_SLOTS, firstText, getAllLanguages, type LangSlot, type LanguageSettings } from '../src/domain/entities/Presentation';
 import { templateLanguages, type TemplateDefinition } from '../src/domain/entities/Template';
 import { PlaceholderService } from '../src/services/PlaceholderService';
 import type { Variable } from '../src/domain/entities/Variable';
 import * as XLSX from 'xlsx';
 import { ExcelImportService } from '../src/services/ExcelImportService';
 import { fakeRepositories } from './render/fakeRepos';
+
+describe('language order', () => {
+  const names = ['Geez', 'Amharic', 'Tigrigna', 'English', 'Afaan Oromoo', 'Swedish', 'Geez Transliteration', 'Arabic'];
+  const settings = (order: number[]) => Object.fromEntries(names.map((name, i) =>
+    [LANG_SLOTS[i], { name, enabled: true, order: order[i] }])) as LanguageSettings;
+
+  it('uses the preferred order while the saved order still follows the slots', () => {
+    expect(getAllLanguages(settings([1, 2, 3, 4, 5, 6, 7, 8]), {}).map(l => l.name)).toEqual(
+      ['Geez', 'Geez Transliteration', 'Amharic', 'Tigrigna', 'Afaan Oromoo', 'English', 'Swedish', 'Arabic']);
+  });
+
+  it('keeps an order set by hand', () => {
+    expect(getAllLanguages(settings([2, 1, 3, 4, 5, 6, 7, 8]), {}).map(l => l.name).slice(0, 3)).toEqual(['Amharic', 'Geez', 'Tigrigna']);
+  });
+
+  it('applies to presentations with only a language map', () => {
+    expect(getAllLanguages(undefined, { Lang1: 'English', Lang2: 'Amharic' }).map(l => l.name)).toEqual(['Amharic', 'English']);
+  });
+});
 
 describe('language slots', () => {
   it('firstText returns the first non-empty slot in order', () => {

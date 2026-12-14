@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../common/Modal';
 import { Variable } from '@kidase/shared/domain/entities/Variable';
-import { Presentation, LanguageMap, LanguageSettings, LangSlot, LANG_SLOTS, LANG_VALUE_FIELD_MAP } from '@kidase/shared/domain/entities/Presentation';
+import { Presentation, LanguageMap, LanguageSettings, LangSlot, LANG_SLOTS, LANG_VALUE_FIELD_MAP, getAllLanguages } from '@kidase/shared/domain/entities/Presentation';
 import { Template, languageColor } from '@kidase/shared/domain/entities/Template';
 import { Slide } from '@kidase/shared/domain/entities/Slide';
 import { useVariables } from '../../hooks/useVariables';
@@ -76,13 +76,15 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
       // Build language configs from languageSettings or fall back to languageMap.
       // Slots the presentation has never used stay hidden until "Add language".
       const used = LANG_SLOTS.filter(slot => settings?.[slot] || presentation.languageMap[slot]);
+      // Start from the order the slides show, which may be the preferred default rather than the saved one.
+      const shown = getAllLanguages(settings, presentation.languageMap).map(l => l.slot);
       const langConfigs: LanguageConfig[] = used.map((slot, index) => {
         if (settings && settings[slot]) {
           return {
             slot,
             name: settings[slot]!.name,
             enabled: settings[slot]!.enabled,
-            order: settings[slot]!.order,
+            order: shown.indexOf(slot) + 1 || settings[slot]!.order,
             color: settings[slot]!.color,
           };
         }
