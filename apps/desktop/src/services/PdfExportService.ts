@@ -9,6 +9,7 @@ import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { TitleSlideView } from '@kidase/shared/render/TitleSlideView';
+import { ARABIC_SLIDE_FONT, loadArabicFont, startAlign } from '@kidase/shared/render/SlideView';
 import { computeFontScale } from '@kidase/shared/domain/formatting';
 
 export interface PdfExportOptions {
@@ -78,7 +79,9 @@ export class PdfExportService {
       }
 
       try {
-        // Layout is synchronous; only fonts may still be loading.
+        // Layout is synchronous; only fonts may still be loading. The Arabic one is requested only
+        // when Arabic is laid out, so it is fetched up front (a no-op once cached).
+        await loadArabicFont();
         await document.fonts?.ready;
 
         // Convert to canvas
@@ -245,13 +248,15 @@ export class PdfExportService {
         const adjustedFontSize = s(langDef.fontSize) * fontScale;
         Object.assign(langEl.style, {
           fontSize: `${adjustedFontSize}px`,
-          fontFamily: langDef.fontFamily,
+          // The template font has no Arabic letters; the bundled Arabic font fills in for them.
+          fontFamily: `${langDef.fontFamily}, ${ARABIC_SLIDE_FONT}`,
           color: langDef.color,
-          textAlign: langDef.alignment,
+          textAlign: startAlign(langDef.alignment),
           lineHeight: String(langDef.lineHeight),
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-word',
         });
+        langEl.dir = 'auto'; // Arabic reads right to left
         langEl.textContent = text;
         contentWrapper.appendChild(langEl);
       }
@@ -313,7 +318,8 @@ export class PdfExportService {
         }
 
         const langSpan = document.createElement('span');
-        langSpan.style.fontFamily = langDef.fontFamily;
+        langSpan.dir = 'auto';
+        langSpan.style.fontFamily = `${langDef.fontFamily}, ${ARABIC_SLIDE_FONT}`;
         langSpan.style.color = langDef.color;
 
         if (titlePart) {

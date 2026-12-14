@@ -19,6 +19,9 @@ input::placeholder { color: var(--muted); }
 
 /* hover affordances (inline styles can't express :hover) */
 .ic:hover { background: var(--elevated); color: var(--text); }
+/* The language dropdown draws its own arrow. */
+.lang-pick > summary { list-style: none; }
+.lang-pick > summary::-webkit-details-marker { display: none; }
 .accent-btn:hover { background: var(--accent-hover) !important; }
 .outline-btn:hover { background: var(--elevated); color: var(--text); }
 .row-hover:hover { background: var(--elevated); }
