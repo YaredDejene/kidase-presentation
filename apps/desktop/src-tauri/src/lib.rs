@@ -247,6 +247,61 @@ pub fn run() {
             "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "add_language_slots_9_to_24",
+            sql: r#"
+                ALTER TABLE variables ADD COLUMN value_lang9 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang10 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang11 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang12 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang13 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang14 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang15 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang16 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang17 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang18 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang19 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang20 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang21 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang22 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang23 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang24 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE verses ADD COLUMN title_lang9 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang10 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang11 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang12 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang13 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang14 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang15 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang16 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang17 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang18 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang19 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang20 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang21 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang22 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang23 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang24 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang9 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang10 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang11 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang12 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang13 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang14 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang15 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang16 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang17 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang18 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang19 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang20 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang21 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang22 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang23 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang24 TEXT;
+            "#,
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

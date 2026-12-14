@@ -11,7 +11,13 @@ export interface PresentationSummary {
 
 export type RenderSlide = RenderResult['slides'][number] & { titleInfo?: TitleSlideInfo };
 /** `slides` may be only the first few (see fetchRender's limit); `totalSlides` is always the full count. */
-export type RenderPayload = Omit<RenderResult, 'slides'> & { slides: RenderSlide[]; totalSlides: number; dataVersion: string };
+export type RenderPayload = Omit<RenderResult, 'slides'> & {
+  slides: RenderSlide[];
+  totalSlides: number;
+  dataVersion: string;
+  /** Languages whose slide text is in this payload (see fetchRender's langs). */
+  includedSlots: LangSlot[];
+};
 
 /** Puts the generated title slide first; reading jumps move with the slides. */
 function withTitleSlide(payload: RenderPayload): RenderPayload {
@@ -58,6 +64,8 @@ export async function fetchRender(
   readings = '',
   line = '',
   limit?: number,
+  /** Languages to send slide text for, by slot or name; 'default' is the presentation's own selection. */
+  langs = 'default',
 ): Promise<RenderPayload> {
   const q = new URLSearchParams();
   if (date) q.set('date', date);
@@ -66,9 +74,11 @@ export async function fetchRender(
   if (readings) q.set('readings', readings);
   if (line) q.set('line', line);
   if (limit) q.set('limit', String(limit));
+  q.set('langs', langs);
   const res = await fetch(`${BASE}/api/v1/presentations/${id}/render?${q.toString()}`, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`Failed to render (${res.status})`);
   const payload = await res.json();
   payload.totalSlides ??= payload.slides.length; // responses cached before totalSlides existed
+  payload.includedSlots ??= payload.languages.map((l: { slot: LangSlot }) => l.slot); // an API without langs sends every language
   return withTitleSlide(payload);
 }

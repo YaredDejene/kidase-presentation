@@ -139,6 +139,10 @@ export const App: React.FC = () => {
   const pendingSlide = useRef<number>(LINK.slide ?? SESSION?.slide ?? 0);
   // Language names from a share link, resolved against the payload once it arrives.
   const pendingLanguages = useRef<string[] | undefined>(LINK.languages);
+  // Languages the payload is asked to carry text for; only the shown ones, so 24 cost no more than 5.
+  const [langsParam, setLangsParam] = useState((LINK.languages ?? PREFS.languages ?? []).join(',') || 'default');
+  // Set when a reload only adds a language, so the slide stays up while its text arrives.
+  const quietReload = useRef(false);
   const [render, setRender] = useState<RenderPayload | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -180,12 +184,16 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!selectedId) return;
     let cancelled = false;
-    setLoading(true); setError(null);
-    const load = (limit?: number) => fetchRender(selectedId, gregDate, isMehella, country, readingsParam, line, limit);
+    const quiet = quietReload.current;
+    quietReload.current = false;
+    if (!quiet) setLoading(true);
+    setError(null);
+    const load = (limit?: number) => fetchRender(selectedId, gregDate, isMehella, country, readingsParam, line, limit, langsParam);
     // Draw the first slides from a small request, then fetch the whole deck. Skip that when
-    // opening (or staying) past the first batch, where the small request has nothing to show.
+    // opening (or staying) past the first batch, where the small request has nothing to show,
+    // and when only adding a language to a deck that is already on screen.
     const startAt = pendingSlide.current || slideIndexRef.current;
-    (startAt < FIRST_BATCH ? load(FIRST_BATCH) : load())
+    (startAt < FIRST_BATCH && !quiet ? load(FIRST_BATCH) : load())
       .then(payload => {
         if (cancelled) return;
         console.log("gitsawe context", { meta: payload.meta, context: payload.context, readings: payload.readings, titleSlide: payload.titleSlide });
@@ -213,7 +221,16 @@ export const App: React.FC = () => {
       .catch(e => !cancelled && setError(String(e.message ?? e)))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [selectedId, gregDate, isMehella, country, readingsParam, line]);
+  }, [selectedId, gregDate, isMehella, country, readingsParam, line, langsParam]);
+
+  // A language picked after loading has no text in the payload yet: ask again with it included.
+  useEffect(() => {
+    if (!render || activeSlots.every(s => render.includedSlots.includes(s))) return;
+    const wanted = activeSlots.join(',');
+    if (wanted === langsParam) return; // already asked; the server has no text for it
+    quietReload.current = true;
+    setLangsParam(wanted);
+  }, [render, activeSlots, langsParam]);
 
   const slideCount = render?.totalSlides ?? 0;
   // False for the moment between the first batch and the full deck arriving.

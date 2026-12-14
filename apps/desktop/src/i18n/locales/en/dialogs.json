@@ -25,6 +25,7 @@
   "lineHeight": "Line Height",
   "languageStyles": "Language Styles",
   "languageRow": "Language {{n}}",
+  "addLanguage": "+ Add language",
   "addLanguageRow": "+ Add language row",
   "removeLanguageRow": "Remove",
   "margins": "Margins",
