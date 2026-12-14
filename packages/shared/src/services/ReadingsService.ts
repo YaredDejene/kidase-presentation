@@ -8,9 +8,11 @@ import { formatRefEn } from '../domain/bookNames';
 import { READING_FIELDS } from './RenderService';
 
 /** Short language codes by slot, as the mobile app addresses verse text. */
-export const READING_LANG_CODES: Record<LangSlot, string> = {
-  Lang1: 'gz', Lang2: 'am', Lang3: 'ti', Lang4: 'en', Lang5: 'om', Lang6: 'rw', Lang7: 'sv', Lang8: 'l8',
-};
+export const READING_LANG_CODES = {
+  // Slots without a language yet get a placeholder code: l8, l9, ...
+  ...Object.fromEntries(LANG_SLOTS.map((slot, i) => [slot, `l${i + 1}`])),
+  Lang1: 'gz', Lang2: 'am', Lang3: 'ti', Lang4: 'en', Lang5: 'om', Lang6: 'rw', Lang7: 'sv',
+} as Record<LangSlot, string>;
 
 /** Each language written in its own script, keyed by the lowercase name the presentation map uses. */
 const NATIVE_NAMES: Record<string, string> = {

@@ -19,7 +19,8 @@ describe('language slots', () => {
     const block = Object.fromEntries(LANG_SLOTS.map(s => [s, '@Saint!']));
     // Slots without their own value fall back to the single value.
     expect(new PlaceholderService().replaceInBlock(block, [v])).toEqual({
-      Lang1: 'a!', Lang2: 'b!', Lang3: 'c!', Lang4: 'd!', Lang5: 'X!', Lang6: 'X!', Lang7: 'X!', Lang8: 'X!',
+      ...Object.fromEntries(LANG_SLOTS.map(s => [s, 'X!'])),
+      Lang1: 'a!', Lang2: 'b!', Lang3: 'c!', Lang4: 'd!',
     });
   });
 

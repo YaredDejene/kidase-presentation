@@ -8,7 +8,11 @@
  */
 
 /** Ordered array of all language slots. Every per-language list in the app derives from this. */
-export const LANG_SLOTS = ['Lang1', 'Lang2', 'Lang3', 'Lang4', 'Lang5', 'Lang6', 'Lang7', 'Lang8'] as const;
+export const LANG_SLOTS = [
+  'Lang1', 'Lang2', 'Lang3', 'Lang4', 'Lang5', 'Lang6', 'Lang7', 'Lang8',
+  'Lang9', 'Lang10', 'Lang11', 'Lang12', 'Lang13', 'Lang14', 'Lang15', 'Lang16',
+  'Lang17', 'Lang18', 'Lang19', 'Lang20', 'Lang21', 'Lang22', 'Lang23', 'Lang24',
+] as const;
 
 /** Language slot identifiers used across the app */
 export type LangSlot = (typeof LANG_SLOTS)[number];
@@ -23,6 +27,22 @@ export const DEFAULT_LANG_COLORS: Record<LangSlot, string> = {
   Lang6: '#7FFFD4',
   Lang7: '#F0E68C',
   Lang8: '#FF6347',
+  Lang9: '#FF69B4',
+  Lang10: '#ADFF2F',
+  Lang11: '#87CEFA',
+  Lang12: '#FFD700',
+  Lang13: '#DDA0DD',
+  Lang14: '#40E0D0',
+  Lang15: '#FFA07A',
+  Lang16: '#B0E0E6',
+  Lang17: '#F5DEB3',
+  Lang18: '#98FB98',
+  Lang19: '#FFB6C1',
+  Lang20: '#E6E6FA',
+  Lang21: '#00FA9A',
+  Lang22: '#FFDAB9',
+  Lang23: '#AFEEEE',
+  Lang24: '#EEE8AA',
 };
 
 /** Any per-slot record of text: slide title/blocks/footer, language names, etc. */

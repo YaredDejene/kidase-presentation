@@ -9,7 +9,7 @@ import swagger from '@fastify/swagger';
 import scalarApiReference from '@scalar/fastify-api-reference';
 import { Db } from 'mongodb';
 import type { Repositories, Presentation, LangSlot } from '@kidase/shared';
-import { RenderService, ReadingsService, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country } from '@kidase/shared';
+import { RenderService, ReadingsService, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country, type RenderResult } from '@kidase/shared';
 import { getContentVersion, bumpContentVersion } from './contentVersion';
 import { RenderCache } from './renderCache';
 import { cachedRepositories } from './cachedRepos';
@@ -39,9 +39,30 @@ function langCodes(p: Presentation): string[] {
   return LANG_SLOTS.filter(s => p.languageMap[s]).map(s => LANG_CODE[s] ?? p.languageMap[s]!.toLowerCase());
 }
 
+const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-');
+
+/**
+ * Trims a render to the slide text of the wanted languages, each given as a slot or a name
+ * ("Lang3" or "tigrinya"). "default", or nothing recognised, means the presentation's own selection,
+ * as far as its templates have rows to show it.
+ * Titles, footers and the language list stay whole: slide sizing reads the first two whatever
+ * is shown, and viewers pick from the full list.
+ */
+export function withLanguages<T extends Pick<RenderResult, 'languages' | 'slides' | 'templates'>>(result: T, wanted: string): T & { includedSlots: LangSlot[] } {
+  const names = wanted.split(',');
+  const asked = result.languages.filter(l => names.includes(l.slot) || names.includes(langSlug(l.name)));
+  const capacity = Math.max(0, ...Object.values(result.templates).map(def => def.languages.length));
+  const includedSlots = (asked.length ? asked : result.languages.filter(l => l.enabled).slice(0, capacity)).map(l => l.slot);
+  const slides = result.slides.map(s => ({
+    ...s,
+    block: Object.fromEntries(includedSlots.filter(slot => s.block[slot] !== undefined).map(slot => [slot, s.block[slot]])),
+  }));
+  return { ...result, slides, includedSlots };
+}
+
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
-  // bodyLimit raised so /admin/restore can accept a full .kidase backup.
-  const app = Fastify({ logger: false, bodyLimit: 64 * 1024 * 1024, trustProxy: true });
+  // bodyLimit raised so /admin/restore can accept a full .kidase backup (about 4 MB per language of verse text).
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024 * 1024, trustProxy: true });
   const repoCache = cachedRepositories(opts.repos);
   const renderService = new RenderService(repoCache.repos);
   const readingsService = new ReadingsService(repoCache.repos);
@@ -155,7 +176,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   // The heavy, deterministic, cacheable render.
-  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country; readings?: string; line?: string; limit?: number } }>(
+  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country; readings?: string; line?: string; limit?: number; langs?: string } }>(
     '/api/v1/presentations/:id/render',
     {
       schema: {
@@ -171,6 +192,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
             readings: { type: 'string', description: 'Chosen alternative for readings that list more than one, e.g. "gospel:1,misbak:1" (0-based; default 0)', pattern: '^([A-Za-z]+:\\d{1,2}(,[A-Za-z]+:\\d{1,2})*)?$' },
             line: { type: 'string', maxLength: 40, description: 'lineId of another gitsawe line matching the date (see `lines` in the response); defaults to the highest-priority one' },
             limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Return only the first N slides (everything else is complete); totalSlides gives the full count' },
+            langs: { type: 'string', maxLength: 300, description: 'Send slide text only for these languages, by slot or name, e.g. "Lang1,Lang3" or "geez,tigrinya"; "default" for the presentation\'s own selection. Omit for every language. `includedSlots` in the response lists what was sent.' },
           },
         },
       },
@@ -189,7 +211,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       repoCache.atVersion(cv);
       const fullKey = `${cv}.${build}:${id}:${date ?? ''}:${mehella ? 1 : 0}:${country ?? ''}:${readingsKey}:${encodeURIComponent(line ?? '')}`;
       const limit = req.query.limit;
-      const key = limit ? `${fullKey}:l${limit}` : fullKey;
+      const langs = req.query.langs;
+      const key = fullKey + (langs ? `:g${encodeURIComponent(langs)}` : '') + (limit ? `:l${limit}` : '');
       const etag = `"${key}"`;
 
       if (req.headers['if-none-match'] === etag) {
@@ -204,7 +227,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         return reply.send(cached.body);
       }
 
-      // A limited response is sliced from the full one, so both share a single render.
+      // A limited or language-trimmed response is cut from the full one, so they all share a single render.
       let full = cache.get(fullKey)?.body;
       if (!full) {
         let result;
@@ -218,9 +241,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       }
 
       let body = full;
-      if (limit) {
-        const parsed = JSON.parse(full);
-        body = JSON.stringify({ ...parsed, slides: parsed.slides.slice(0, limit) });
+      if (limit || langs) {
+        let parsed = JSON.parse(full);
+        if (limit) parsed = { ...parsed, slides: parsed.slides.slice(0, limit) };
+        if (langs) parsed = withLanguages(parsed, langs);
+        body = JSON.stringify(parsed);
         cache.set(key, { etag, body });
       }
       cacheHeaders(reply, etag);

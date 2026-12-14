@@ -73,8 +73,10 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
     if (isOpen) {
       const settings = presentation.languageSettings;
 
-      // Build language configs from languageSettings or fall back to languageMap
-      const langConfigs: LanguageConfig[] = LANG_SLOTS.map((slot, index) => {
+      // Build language configs from languageSettings or fall back to languageMap.
+      // Slots the presentation has never used stay hidden until "Add language".
+      const used = LANG_SLOTS.filter(slot => settings?.[slot] || presentation.languageMap[slot]);
+      const langConfigs: LanguageConfig[] = used.map((slot, index) => {
         if (settings && settings[slot]) {
           return {
             slot,
@@ -85,13 +87,7 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
           };
         }
         // Fallback to languageMap for backward compatibility
-        const name = presentation.languageMap[slot] || `Language ${index + 1}`;
-        return {
-          slot,
-          name,
-          enabled: !!presentation.languageMap[slot],
-          order: index + 1,
-        };
+        return { slot, name: presentation.languageMap[slot]!, enabled: true, order: index + 1 };
       });
 
       // Store original names for when user re-enables a language
@@ -182,6 +178,16 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
         return lang;
       })
     );
+  };
+
+  // Shows the next unused slot as a new, disabled row at the end of the list.
+  const handleAddLanguage = () => {
+    setLanguages(prev => {
+      const slot = LANG_SLOTS.find(s => !prev.some(lang => lang.slot === s));
+      if (!slot) return prev;
+      const name = `Language ${LANG_SLOTS.indexOf(slot) + 1}`;
+      return [...prev, { slot, name, enabled: false, order: Math.max(0, ...prev.map(lang => lang.order)) + 1 }];
+    });
   };
 
   const handleLanguageNameChange = (slot: string, newName: string) => {
@@ -303,6 +309,7 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
             defaultColor={defaultColor}
             onMoveLanguage={moveLanguage}
             onToggle={handleLanguageToggle}
+            onAdd={languages.length < LANG_SLOTS.length ? handleAddLanguage : undefined}
             onNameChange={handleLanguageNameChange}
             onColorChange={handleLanguageColorChange}
           />
@@ -440,12 +447,14 @@ interface LanguagesTabProps {
   defaultColor: (slot: LangSlot) => string;
   onMoveLanguage: (fromIndex: number, direction: 'up' | 'down') => void;
   onToggle: (slot: string) => void;
+  /** Unset once every slot is listed. */
+  onAdd?: () => void;
   onNameChange: (slot: string, name: string) => void;
   onColorChange: (slot: string, color: string) => void;
 }
 
 function LanguagesTab({
-  sortedLanguages, capacity, enabledCount, defaultColor, onMoveLanguage, onToggle, onNameChange, onColorChange,
+  sortedLanguages, capacity, enabledCount, defaultColor, onMoveLanguage, onToggle, onAdd, onNameChange, onColorChange,
 }: LanguagesTabProps) {
   const { t } = useTranslation('dialogs');
   const atLimit = enabledCount >= capacity;
@@ -504,6 +513,9 @@ function LanguagesTab({
           </div>
         ))}
       </div>
+      {onAdd && (
+        <button type="button" className="btn-cancel" onClick={onAdd}>{t('addLanguage')}</button>
+      )}
 
       <p className="tab-note">{t('disabledLanguagesNote')}</p>
     </div>
