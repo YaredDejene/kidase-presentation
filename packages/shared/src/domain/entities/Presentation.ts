@@ -135,20 +135,36 @@ export interface PresentationLanguage extends OrderedLanguage {
   enabled: boolean;
 }
 
+/** Languages that come first, in this order, when a presentation still has its imported (slot) order. */
+const PREFERRED_ORDER = [
+  ['geez', "ge'ez", 'ግዕዝ'],
+  ['geez transliteration', "ge'ez transliteration", 'transliteration'],
+  ['amharic', 'አማርኛ'],
+  ['tigrigna', 'tigrinya', 'ትግርኛ'],
+  ['afaan oromoo', 'afan oromo', 'oromo', 'oromiffa'],
+  ['english'],
+];
+const preferredRank = (name: string) => {
+  const i = PREFERRED_ORDER.findIndex(names => names.includes(name.trim().toLowerCase()));
+  return i < 0 ? PREFERRED_ORDER.length : i;
+};
+
 // Helper to get every configured language in display order, enabled or not
 export function getAllLanguages(settings: LanguageSettings | undefined, map: LanguageMap): PresentationLanguage[] {
-  if (!settings) {
-    // Fallback to languageMap for backward compatibility
-    return LANG_SLOTS
-      .filter(slot => map[slot])
-      .map(slot => ({ slot, name: map[slot]!, enabled: true }));
-  }
-
-  return LANG_SLOTS
-    .filter(slot => settings[slot])
-    .map(slot => ({ slot, ...settings[slot]! }))
-    .sort((a, b) => a.order - b.order)
-    .map(({ slot, name, enabled, color }) => (color ? { slot, name, enabled, color } : { slot, name, enabled }));
+  const langs: PresentationLanguage[] = LANG_SLOTS
+    .filter(slot => (settings ? settings[slot] : map[slot]))
+    .map(slot => {
+      if (!settings) return { slot, name: map[slot]!, enabled: true }; // older presentations have only languageMap
+      const { name, enabled, color } = settings[slot]!;
+      return color ? { slot, name, enabled, color } : { slot, name, enabled };
+    });
+  const order = (l: PresentationLanguage) => settings?.[l.slot]?.order ?? 0;
+  // An order that still follows the slots was never changed by hand, so the preferred order applies.
+  // The sort is stable, so languages outside the list keep their slot order.
+  const reordered = langs.some((l, i) => i > 0 && order(l) < order(langs[i - 1]));
+  return reordered
+    ? langs.sort((a, b) => order(a) - order(b))
+    : langs.sort((a, b) => preferredRank(a.name) - preferredRank(b.name));
 }
 
 // Helper to get enabled languages in order
