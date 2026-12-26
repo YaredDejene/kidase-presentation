@@ -1,12 +1,21 @@
 import { Variable } from '../domain/entities/Variable';
 import { SlideBlock, SlideTitle } from '../domain/entities/Slide';
 import { LANG_SLOTS, LANG_VALUE_FIELD_MAP, type LangSlot, type LangText } from '../domain/entities/Presentation';
+import { formatRefEn } from '../domain/bookNames';
+
+/** Geez, Amharic and Tigrinya read the Amharic-style values; every other language is better served by English. */
+const ETHIOPIC_SLOTS: LangSlot[] = ['Lang1', 'Lang2', 'Lang3'];
+const usesEnglish = (slot?: LangSlot) => !!slot && !ETHIOPIC_SLOTS.includes(slot);
+
+/** Text that is nothing but one gitsawe placeholder, e.g. a reading slide's footer. */
+const ONLY_GITSAWE = /^\s*@meta\.gitsawe\.\w+\s*$/;
 
 export class PlaceholderService {
   /**
    * Replace all placeholders in text with variable values.
    * When langSlot is provided, @VarName variables use the per-language value.
-   * When meta is provided, @meta.X.Y placeholders are resolved from the meta context.
+   * When meta is provided, @meta.X.Y placeholders are resolved from the meta context;
+   * Bible references among them read in English outside the Ethiopic languages.
    */
   replaceInText(text: string, variables: Variable[], langSlot?: LangSlot, meta?: Record<string, unknown>): string {
     let result = text;
@@ -15,7 +24,8 @@ export class PlaceholderService {
     if (meta) {
       result = result.replace(/@meta\.([\w.]+)/g, (_match, path: string) => {
         const value = this.resolveMetaPath(meta, path);
-        return value !== undefined ? String(value) : _match;
+        if (value === undefined) return _match;
+        return usesEnglish(langSlot) ? formatRefEn(String(value)) : String(value);
       });
     }
 
@@ -24,9 +34,10 @@ export class PlaceholderService {
 
       let replacement: string;
       if (langSlot && variable.name.startsWith('@')) {
-        // @VarName: use per-language value, fall back to single value
-        const langValue = this.getLangValue(variable, langSlot);
-        replacement = langValue || variable.value;
+        // @VarName: use per-language value, fall back to English (non-Ethiopic languages), then the single value
+        replacement = this.getLangValue(variable, langSlot)
+          || (usesEnglish(langSlot) && variable.valueLang4)
+          || variable.value;
       } else {
         // {{VAR}}: always use the single value
         replacement = variable.value;
@@ -57,6 +68,11 @@ export class PlaceholderService {
     for (const slot of LANG_SLOTS) {
       const text = rec[slot];
       if (text) result[slot] = this.replaceInText(text, variables, slot, meta);
+    }
+    // Reading references are entered under Geez only; give English its own, when it has an English form.
+    if (meta && !rec.Lang4 && rec.Lang1 && ONLY_GITSAWE.test(rec.Lang1)) {
+      const english = this.replaceInText(rec.Lang1, variables, 'Lang4', meta);
+      if (english !== result.Lang1) result.Lang4 = english;
     }
     return result;
   }
