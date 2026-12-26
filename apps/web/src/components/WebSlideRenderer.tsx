@@ -15,7 +15,7 @@ interface WebSlideRendererProps {
   block: SlideBlock;
   title: SlideTitle | null;
   footer: ResolvedFooter | null;
-  /** Slide counter drawn in the bottom-right corner (viewer, projection and exports; not thumbnails). */
+  /** Slide counter in the bottom-right corner (viewer, projection and exports; not thumbnails). Sits under the footer, which is raised to make room. */
   pageLabel?: string;
   /** Set on the generated title slide, which has its own layout. */
   titleInfo?: TitleSlideInfo;
@@ -41,9 +41,9 @@ export const WebSlideRenderer: React.FC<WebSlideRendererProps> = React.memo(({
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       {titleInfo
         ? <TitleSlideView definition={def} info={titleInfo} />
-        : <SlideView definition={def} enabledLanguages={enabledLanguages} block={block} title={title} footer={footer} />}
+        : <SlideView definition={def} enabledLanguages={enabledLanguages} block={block} title={title} footer={footer} pageNumber={!!pageLabel} />}
       {pageLabel && (
-        <div style={{ position: 'absolute', bottom: 20, right: 40, fontSize: 28, lineHeight: 1, color: '#888888', fontFamily: `${SLIDE_FONT}, serif` }}>{pageLabel}</div>
+        <div style={{ position: 'absolute', bottom: 12, right: 40, fontSize: 28, lineHeight: 1, color: '#888888', fontFamily: `${SLIDE_FONT}, serif` }}>{pageLabel}</div>
       )}
     </div>
   );

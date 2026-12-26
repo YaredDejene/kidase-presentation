@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { LANG_SLOTS, firstText, getAllLanguages, type LangSlot, type LanguageSettings } from '../src/domain/entities/Presentation';
 import { templateLanguages, type TemplateDefinition } from '../src/domain/entities/Template';
+import { COUNTRY_VARIABLES } from '../src/domain/country';
 import { PlaceholderService } from '../src/services/PlaceholderService';
 import type { Variable } from '../src/domain/entities/Variable';
 import * as XLSX from 'xlsx';
@@ -36,11 +37,29 @@ describe('language slots', () => {
   it('replaceInBlock substitutes per-language values for every slot', () => {
     const v = { name: '@Saint', value: 'X', valueLang1: 'a', valueLang2: 'b', valueLang3: 'c', valueLang4: 'd' } as Variable;
     const block = Object.fromEntries(LANG_SLOTS.map(s => [s, '@Saint!']));
-    // Slots without their own value fall back to the single value.
+    // Slots without their own value fall back to English.
     expect(new PlaceholderService().replaceInBlock(block, [v])).toEqual({
-      ...Object.fromEntries(LANG_SLOTS.map(s => [s, 'X!'])),
+      ...Object.fromEntries(LANG_SLOTS.map(s => [s, 'd!'])),
       Lang1: 'a!', Lang2: 'b!', Lang3: 'c!', Lang4: 'd!',
     });
+    // Without English either, the single value is used.
+    expect(new PlaceholderService().replaceInBlock({ Lang7: '@Saint' }, [{ name: '@Saint', value: 'X' } as Variable])).toEqual({ Lang7: 'X' });
+  });
+
+  it('shows reading references in English outside the Ethiopic languages', () => {
+    const service = new PlaceholderService();
+    const meta = { gitsawe: { wengel: 'ሉቃስ ም 12 ቁ 26-32', name: 'ዘነነዌ' } };
+    const ref = '@meta.gitsawe.wengel';
+    expect(service.replaceInTitle({ Lang1: ref }, [], meta)).toEqual({ Lang1: 'ሉቃስ ም 12 ቁ 26-32', Lang4: 'Luke 12:26-32' });
+    expect(service.replaceInTitle({ Lang2: ref, Lang7: ref }, [], meta)).toEqual({ Lang2: 'ሉቃስ ም 12 ቁ 26-32', Lang7: 'Luke 12:26-32' });
+    // No English form: nothing is added.
+    expect(service.replaceInTitle({ Lang1: '@meta.gitsawe.name' }, [], meta)).toEqual({ Lang1: 'ዘነነዌ' });
+  });
+
+  it('has country values for all 18 languages', () => {
+    for (const vars of Object.values(COUNTRY_VARIABLES)) {
+      for (const values of Object.values(vars)) expect(LANG_SLOTS.slice(0, 18).filter(s => !values[s])).toEqual([]);
+    }
   });
 
   it('templateLanguages styles by position, caps at the row count, keeps color with the language', () => {
