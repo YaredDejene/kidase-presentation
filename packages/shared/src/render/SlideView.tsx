@@ -133,6 +133,10 @@ function fitSlide(root: HTMLElement): void {
   }
 }
 
+/** Design px the footer, or the main text when there is none, moves up to clear a slide number. */
+const FOOTER_LIFT = 18;
+const BODY_LIFT = 8;
+
 const VERTICAL_ALIGN_TO_JUSTIFY = { top: 'flex-start', center: 'center', bottom: 'flex-end' } as const;
 
 export interface SlideViewFooter {
@@ -150,6 +154,8 @@ export interface SlideViewProps {
   footer?: SlideViewFooter | null;
   /** Container size relative to the 1920x1080 design size. */
   scale?: number;
+  /** A slide number is drawn in the bottom-right corner: raise the text clear of it. Only moves text, never resizes it. */
+  pageNumber?: boolean;
 }
 
 /**
@@ -164,6 +170,7 @@ export const SlideView: React.FC<SlideViewProps> = React.memo(({
   title,
   footer,
   scale = 1,
+  pageNumber = false,
 }) => {
   const fontScaleFactor = useMemo(() => {
     const chars = (t?: SlideTitle | SlideBlock | null) => (firstText(t) || '').length;
@@ -243,6 +250,9 @@ export const SlideView: React.FC<SlideViewProps> = React.memo(({
     );
   };
 
+  // Taken from the gap above the footer, so the main text keeps its room.
+  const footerLift = pageNumber ? FOOTER_LIFT : 0;
+
   const renderFooter = () => {
     if (!footer) return null;
     const { title: footerTitle, text: footerText } = footer;
@@ -288,7 +298,8 @@ export const SlideView: React.FC<SlideViewProps> = React.memo(({
       <div
         data-footer
         style={{
-          marginTop: `${24 * scale}px`,
+          marginTop: `${(24 - footerLift) * scale}px`,
+          marginBottom: `${footerLift * scale}px`,
           // Shrinks with dense text and to stay on one line; never grows.
           fontSize: `calc(min(var(--fit), 1) * var(--footer-fit, 1) * ${def.title.fontSize * FOOTER_RATIO * scale}px)`,
           textAlign: 'left',
@@ -315,6 +326,8 @@ export const SlideView: React.FC<SlideViewProps> = React.memo(({
       justifyContent: justify,
       gap: `${gap}px`,
       overflow: 'hidden',
+      // Without a footer the main text itself can reach the slide number.
+      ...(pageNumber && !footerContent ? { position: 'relative', top: `${-BODY_LIFT * scale}px` } : {}),
     };
 
     if (def.layout.columns > 1) {
