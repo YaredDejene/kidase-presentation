@@ -26,7 +26,7 @@ export const DEFAULT_LANG_COLORS: Record<LangSlot, string> = {
   Lang5: '#FFA500',
   Lang6: '#7FFFD4',
   Lang7: '#F0E68C',
-  Lang8: '#FF6347',
+  Lang8: '#FFFFFF', // Geez Transliteration, same as Geez (Lang1)
   Lang9: '#FF69B4',
   Lang10: '#ADFF2F',
   Lang11: '#87CEFA',
