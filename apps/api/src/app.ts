@@ -15,6 +15,7 @@ import { RenderCache } from './renderCache';
 import { cachedRepositories } from './cachedRepos';
 import { createBackup, BackupData } from './backup';
 import { importKidaseBackup } from './importer/kidaseImporter';
+import { registerChurchRoutes } from './church';
 
 export interface BuildAppOptions {
   repos: Repositories;
@@ -98,6 +99,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       },
       tags: [
         { name: 'public', description: 'Public viewer endpoints' },
+        { name: 'church', description: 'Church accounts and profiles (JWT bearer)' },
         { name: 'admin', description: 'Auth-protected admin endpoints (JWT bearer)' },
       ],
       components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
@@ -314,7 +316,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   // ---- Admin (JWT-protected) ----
   async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
-    try { await req.jwtVerify(); } catch { return reply.code(401).send({ error: 'Unauthorized' }); }
+    // Church sessions are signed with the same secret, so a valid token alone is not enough.
+    const claims = await req.jwtVerify<{ role?: string }>().catch(() => null);
+    if (claims?.role !== 'admin') return reply.code(401).send({ error: 'Unauthorized' });
   }
 
   const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -377,6 +381,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const contentVersion = await bumpContentVersion(opts.db);
     return { counts, contentVersion };
   });
+
+  await app.register(async scope => registerChurchRoutes(scope, { db: opts.db }));
 
   return app;
 }
