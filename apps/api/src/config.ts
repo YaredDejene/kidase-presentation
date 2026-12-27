@@ -9,6 +9,11 @@ export interface ApiConfig {
   adminEmail: string;
   adminPassword: string;
   jwtSecret: string;
+  /** Public address of the web app, used in password reset links. */
+  siteUrl: string;
+  /** Without a key, forgotten passwords are reset by hand in Admin. */
+  resendApiKey?: string;
+  emailFrom: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -22,6 +27,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     adminEmail: env.ADMIN_EMAIL ?? 'admin@church.org',
     adminPassword: env.ADMIN_PASSWORD ?? 'changeme',
     jwtSecret: env.JWT_SECRET ?? 'dev-insecure-secret-change-me',
+    siteUrl: (env.SITE_URL ?? (env.NODE_ENV === 'production' ? 'https://kidase.org' : 'http://localhost:5174')).replace(/\/$/, ''),
+    resendApiKey: env.RESEND_API_KEY || undefined,
+    emailFrom: env.EMAIL_FROM ?? 'Kidase <noreply@kidase.org>',
   };
   // The defaults above exist for local development only. In production a missing Secret key
   // must stop the pod (readiness fails, the rollout reports it) rather than run with a known password.

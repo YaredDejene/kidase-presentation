@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { MongoClient, Db } from 'mongodb';
 import type { FastifyInstance } from 'fastify';
@@ -9,17 +9,19 @@ import { buildApp } from '../src/app';
 const ADMIN = { email: 'admin@test.org', password: 'secret123' };
 const profile = { churchName: 'ቅድስት ማርያም', churchNameEn: 'St Mary', country: 'SE', city: 'Stockholm', prayerCountry: 'et', languages: ['Lang2', 'Lang1'] };
 const PASSWORD = 'long enough';
+const sent: { to: string; text: string }[] = [];
 let mongod: MongoMemoryServer; let client: MongoClient; let db: Db; let app: FastifyInstance;
 
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   client = new MongoClient(mongod.getUri()); await client.connect();
   db = client.db('test'); await ensureIndexes(db);
-  app = await buildApp({ repos: createMongoRepositories(db), db, adminEmail: ADMIN.email, adminPassword: ADMIN.password, jwtSecret: 'test-secret' });
+  app = await buildApp({ repos: createMongoRepositories(db), db, adminEmail: ADMIN.email, adminPassword: ADMIN.password, jwtSecret: 'test-secret',
+    siteUrl: 'https://kidase.test', sendEmail: async (to, _subject, text) => { sent.push({ to, text }); } });
   await app.ready();
 });
 afterAll(async () => { await app?.close(); await client?.close(); await mongod?.stop(); });
-beforeEach(async () => { await db.collection('churches').deleteMany({}); });
+beforeEach(async () => { await db.collection('churches').deleteMany({}); await db.collection('church_usage').deleteMany({}); sent.length = 0; });
 
 let ip = 0;
 /** Every call comes from its own address, so the rate limits stay out of the way. */
@@ -109,5 +111,96 @@ describe('church accounts', () => {
     expect(backup.body).not.toContain('passwordHash');
     await importKidaseBackup(db, backup.json());
     expect((await login('stmary')).statusCode).toBe(200);
+  });
+});
+
+describe('forgotten password', () => {
+  const forgot = (email: string) => call('POST', '/church/forgot', { email });
+  const reset = (token: string, password = 'a brand new one') => call('POST', '/church/reset', { token, password });
+  const tokenIn = (s: string) => /#reset=([\w-]+)/.exec(s)![1];
+  const mailed = async () => { await vi.waitFor(() => expect(sent).toHaveLength(1)); return tokenIn(sent[0].text); };
+
+  it('emails a link that works once and ends other sessions', async () => {
+    const { token } = (await signup()).json();
+    expect((await forgot('Mary@church.org')).json()).toEqual({ ok: true });
+    const link = await mailed();
+    expect(sent[0].to).toBe('mary@church.org');
+    expect(sent[0].text).toContain('https://kidase.test/#reset=');
+    expect(JSON.stringify(await db.collection('churches').findOne())).not.toContain(link);
+
+    const res = await reset(link);
+    expect(res.statusCode).toBe(200);
+    expect((await call('GET', '/church/me', undefined, res.json().token)).statusCode).toBe(200);
+    expect((await call('GET', '/church/me', undefined, token)).statusCode).toBe(401);
+    expect((await login('stmary', 'a brand new one')).statusCode).toBe(200);
+    expect((await reset(link)).json()).toEqual({ error: 'invalid_link' });
+  });
+
+  it('answers the same for an unknown email and does not repeat an email right away', async () => {
+    await signup();
+    expect((await forgot('nobody@church.org')).json()).toEqual({ ok: true });
+    await forgot('mary@church.org');
+    await mailed();
+    await forgot('mary@church.org');
+    await new Promise(r => setTimeout(r, 50));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('rejects an expired link, and one sent to a replaced email', async () => {
+    const { token } = (await signup()).json();
+    await forgot('mary@church.org');
+    const link = await mailed();
+    await db.collection('churches').updateOne({}, { $set: { 'reset.expiresAt': new Date(Date.now() - 1) } });
+    expect((await reset(link)).statusCode).toBe(400);
+    await db.collection('churches').updateOne({}, { $set: { 'reset.expiresAt': new Date(Date.now() + 60_000) } });
+    await call('PUT', '/church/account', { email: 'new@church.org', currentPassword: PASSWORD }, token);
+    expect((await reset(link)).statusCode).toBe(400);
+  });
+
+  it('lets the admin make a link for an account without email', async () => {
+    const { church } = (await signup({ email: '' })).json();
+    const url = `/admin/churches/${church.id}/reset-link`;
+    expect((await call('POST', url)).statusCode).toBe(401);
+    const { link } = (await call('POST', url, undefined, await adminToken())).json();
+    expect((await reset(tokenIn(link))).statusCode).toBe(200);
+  });
+});
+
+describe('usage and admin', () => {
+  const list = async () => (await call('GET', '/admin/churches', undefined, await adminToken())).json().churches;
+  const seen = (secondsAgo: number) => db.collection('churches').updateOne({}, { $set: { lastSeenAt: new Date(Date.now() - secondsAgo * 1000) } });
+
+  it('counts the time between pings, once per stretch, and skips long silences', async () => {
+    const { token } = (await signup()).json();
+    const ping = () => call('POST', '/church/ping', undefined, token);
+    await ping();
+    expect(await list()).toMatchObject([{ days30: 1, minutes30: 0 }]);
+    await seen(300);
+    await Promise.all([ping(), ping()]);
+    expect(await list()).toMatchObject([{ days30: 1, minutes30: 5 }]);
+    await seen(3600);
+    await ping();
+    expect(await list()).toMatchObject([{ days30: 1, minutes30: 5 }]);
+  });
+
+  it('lists churches for the admin only, without secrets', async () => {
+    const { token } = (await signup()).json();
+    expect((await call('GET', '/admin/churches', undefined, token)).statusCode).toBe(401);
+    expect(JSON.stringify(await list())).not.toMatch(/passwordHash|sessionVersion/);
+  });
+
+  it('disables, enables and deletes', async () => {
+    const { token, church } = (await signup()).json();
+    const admin = await adminToken();
+    const setDisabled = (disabled: boolean) => call('PUT', `/admin/churches/${church.id}/disabled`, { disabled }, admin);
+    await call('POST', '/church/ping', undefined, token);
+    expect((await setDisabled(true)).statusCode).toBe(200);
+    expect((await call('GET', '/church/me', undefined, token)).statusCode).toBe(401);
+    expect((await login('stmary')).json()).toEqual({ error: 'disabled' });
+    await setDisabled(false);
+    expect((await login('stmary')).statusCode).toBe(200);
+    expect((await call('DELETE', `/admin/churches/${church.id}`, undefined, admin)).statusCode).toBe(200);
+    expect(await db.collection('church_usage').countDocuments()).toBe(0);
+    expect((await call('DELETE', `/admin/churches/${church.id}`, undefined, admin)).statusCode).toBe(404);
   });
 });

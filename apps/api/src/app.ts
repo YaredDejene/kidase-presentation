@@ -16,6 +16,7 @@ import { cachedRepositories } from './cachedRepos';
 import { createBackup, BackupData } from './backup';
 import { importKidaseBackup } from './importer/kidaseImporter';
 import { registerChurchRoutes } from './church';
+import type { SendEmail } from './email';
 
 export interface BuildAppOptions {
   repos: Repositories;
@@ -25,6 +26,8 @@ export interface BuildAppOptions {
   adminEmail?: string;
   adminPassword?: string;
   jwtSecret?: string;
+  siteUrl?: string;
+  sendEmail?: SendEmail;
   appVersion?: string;
 }
 
@@ -384,7 +387,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     return { counts, contentVersion };
   });
 
-  await app.register(async scope => registerChurchRoutes(scope, { db: opts.db }));
+  await app.register(async scope => registerChurchRoutes(scope, {
+    db: opts.db, requireAdmin, siteUrl: opts.siteUrl ?? 'http://localhost:5174', sendEmail: opts.sendEmail,
+  }));
 
   return app;
 }

@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Collection, Db } from 'mongodb';
-import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { COUNTRIES, LANG_SLOTS, type ChurchProfile } from '@kidase/shared';
+import type { SendEmail } from './email';
 
 /**
  * Church accounts. They live outside COLLECTIONS on purpose: a .kidase restore replaces every
@@ -17,14 +18,25 @@ export interface ChurchDoc {
   sessionVersion: number;
   disabled: boolean;
   createdAt: Date;
+  lastSeenAt?: Date;
   profile: ChurchProfile;
+  /** The open password reset link; only the hash of its token is kept. */
+  reset?: { hash: string; expiresAt: Date; sentAt: Date };
 }
+
+/** One row per church per UTC day. */
+interface UsageDoc { _id: string; churchId: string; day: string; firstAt: Date; lastAt: Date; seconds: number }
 
 export const churches = (db: Db): Collection<ChurchDoc> => db.collection<ChurchDoc>('churches');
 
+const usage = (db: Db): Collection<UsageDoc> => db.collection<UsageDoc>('church_usage');
+
 export async function ensureChurchIndexes(db: Db): Promise<void> {
   // Sparse, so accounts without one of the three do not collide with each other.
-  await Promise.all((['email', 'phone', 'username'] as const).map(k => churches(db).createIndex({ [k]: 1 }, { unique: true, sparse: true })));
+  await Promise.all([
+    ...(['email', 'phone', 'username', 'reset.hash'] as const).map(k => churches(db).createIndex({ [k]: 1 }, { unique: true, sparse: true })),
+    usage(db).createIndex({ churchId: 1, day: 1 }),
+  ]);
 }
 
 // ---- Passwords ----
@@ -117,7 +129,20 @@ function takenCode(err: unknown): string {
 const bodyLimit = 32 * 1024;
 const limited = (max: number, timeWindow: string) => ({ rateLimit: { max, timeWindow } });
 
-export interface ChurchOptions { db: Db }
+const MINUTE = 60_000;
+/** Viewers ping every 5 minutes; a longer silence means the app was closed or offline and is not counted. */
+const MAX_PING_GAP = 6 * MINUTE;
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+export interface ChurchOptions {
+  db: Db;
+  requireAdmin: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+  /** Where reset links lead, without a trailing slash. */
+  siteUrl: string;
+  /** Unset when no email service is configured. */
+  sendEmail?: SendEmail;
+}
 
 export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOptions): Promise<void> {
   const col = churches(opts.db);
@@ -206,7 +231,8 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
       const updated = await col.findOneAndUpdate({ _id: church._id, sessionVersion: church.sessionVersion }, {
         $set: { ...login, ...(newPassword && { passwordHash: await hashPassword(newPassword) }) },
         $inc: { sessionVersion: newPassword ? 1 : 0 },
-        ...(removed.length > 0 && { $unset: Object.fromEntries(removed.map(k => [k, ''])) }),
+        // An open reset link may sit in the mailbox that was just replaced.
+        $unset: Object.fromEntries([...removed, 'reset'].map(k => [k, ''])),
       }, { returnDocument: 'after' });
       return updated ? session(updated) : fail(reply, 401, 'unauthorized');
     } catch (e) { return fail(reply, 409, takenCode(e)); }
@@ -219,7 +245,125 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
     const church = await currentChurch(req, reply);
     if (!church) return reply;
     if (!await verifyPassword(req.body.password, church.passwordHash)) return fail(reply, 403, 'wrong_password');
-    await col.deleteOne({ _id: church._id });
+    await removeChurch(church._id);
     return { deleted: true };
   });
+
+  // ---- Forgotten password ----
+  async function createResetLink(churchId: string, validFor: number): Promise<string> {
+    const token = randomBytes(32).toString('base64url');
+    const now = new Date();
+    await col.updateOne({ _id: churchId }, { $set: { reset: { hash: sha256(token), expiresAt: new Date(now.getTime() + validFor), sentAt: now } } });
+    // In the fragment, so the token never reaches a server log.
+    return `${opts.siteUrl}/#reset=${token}`;
+  }
+
+  app.post<{ Body: { email: string } }>('/api/v1/church/forgot', {
+    bodyLimit, config: limited(5, '15 minutes'),
+    schema: {
+      tags: ['church'], summary: 'Email a password reset link; answers the same whether or not the account exists',
+      body: { type: 'object', required: ['email'], properties: { email: text(254) } },
+    },
+  }, async (req, reply) => {
+    const { sendEmail } = opts;
+    if (!sendEmail) return fail(reply, 503, 'email_unavailable');
+    // Not awaited: the time a real email takes would give the account away.
+    void (async () => {
+      const church = await col.findOne({ email: req.body.email.trim().toLowerCase(), disabled: false });
+      if (!church?.email) return;
+      // One email per account every 5 minutes, whoever asks.
+      if (church.reset && Date.now() - church.reset.sentAt.getTime() < 5 * MINUTE) return;
+      const link = await createResetLink(church._id, 60 * MINUTE);
+      await sendEmail(church.email, 'Reset your Kidase password | የይለፍ ቃልዎን ይቀይሩ', [
+        'Open this link to choose a new password. It works once, for 1 hour.',
+        'አዲስ የይለፍ ቃል ለመምረጥ ይህን አገናኝ ይክፈቱ። ለ1 ሰዓት፣ አንድ ጊዜ ብቻ ይሠራል።',
+        link,
+        'If you did not ask for this, you can ignore this email.',
+        'ይህን ካልጠየቁ ኢሜይሉን ችላ ይበሉት።',
+      ].join('\n\n'));
+    })().catch(e => console.error('Password reset email failed:', (e as Error).message));
+    return { ok: true };
+  });
+
+  app.post<{ Body: { token: string; password: string } }>('/api/v1/church/reset', {
+    bodyLimit, config: limited(10, '1 minute'),
+    schema: {
+      tags: ['church'], summary: 'Choose a new password with a reset link; ends every open session',
+      body: { type: 'object', required: ['token', 'password'], properties: { token: text(100), password } },
+    },
+  }, async (req, reply) => {
+    const church = await col.findOneAndUpdate(
+      { 'reset.hash': sha256(req.body.token), 'reset.expiresAt': { $gt: new Date() }, disabled: false },
+      { $set: { passwordHash: await hashPassword(req.body.password) }, $inc: { sessionVersion: 1 }, $unset: { reset: '' } },
+      { returnDocument: 'after' },
+    );
+    return church ? session(church) : fail(reply, 400, 'invalid_link');
+  });
+
+  // ---- Usage ----
+  app.post('/api/v1/church/ping', { bodyLimit, schema: { ...secured, summary: 'Count the time since the last ping as use of the app' } }, async (req, reply) => {
+    const church = await currentChurch(req, reply);
+    if (!church) return reply;
+    const now = new Date();
+    // Swapping lastSeenAt in one step hands each stretch of time to one ping, so two open tabs do not count double.
+    const before = await col.findOneAndUpdate({ _id: church._id }, { $set: { lastSeenAt: now } }, { returnDocument: 'before' });
+    if (!before) return fail(reply, 401, 'unauthorized');
+    const gap = before.lastSeenAt ? now.getTime() - before.lastSeenAt.getTime() : 0;
+    const seconds = gap > 0 && gap <= MAX_PING_GAP ? gap / 1000 : 0;
+    const day = isoDay(now);
+    await usage(opts.db).updateOne(
+      { _id: `${church._id}:${day}` },
+      { $setOnInsert: { churchId: church._id, day, firstAt: now }, $set: { lastAt: now }, $inc: { seconds } },
+      { upsert: true },
+    );
+    return { ok: true };
+  });
+
+  async function removeChurch(id: string): Promise<boolean> {
+    const { deletedCount } = await col.deleteOne({ _id: id });
+    await usage(opts.db).deleteMany({ churchId: id });
+    return deletedCount > 0;
+  }
+
+  // ---- Admin ----
+  const adminRoute = { tags: ['admin'], security: [{ bearerAuth: [] }] };
+  const preHandler = opts.requireAdmin;
+  type ById = { Params: { id: string } };
+
+  app.get('/api/v1/admin/churches', { preHandler, schema: { ...adminRoute, summary: 'Every church with its use of the app in the last 30 days' } }, async () => {
+    const since = isoDay(new Date(Date.now() - 29 * 24 * 60 * MINUTE));
+    const [all, used] = await Promise.all([
+      col.find().sort({ lastSeenAt: -1, createdAt: -1 }).toArray(),
+      usage(opts.db).aggregate<{ _id: string; days: number; seconds: number }>([
+        { $match: { day: { $gte: since } } },
+        { $group: { _id: '$churchId', days: { $sum: 1 }, seconds: { $sum: '$seconds' } } },
+      ]).toArray(),
+    ]);
+    const byId = new Map(used.map(u => [u._id, u]));
+    return {
+      churches: all.map(c => ({
+        ...publicChurch(c), disabled: c.disabled, createdAt: c.createdAt, lastSeenAt: c.lastSeenAt,
+        days30: byId.get(c._id)?.days ?? 0, minutes30: Math.round((byId.get(c._id)?.seconds ?? 0) / 60),
+      })),
+    };
+  });
+
+  app.put<ById & { Body: { disabled: boolean } }>('/api/v1/admin/churches/:id/disabled', {
+    preHandler, bodyLimit,
+    schema: { ...adminRoute, summary: 'Disable a church (ends its sessions) or enable it again', body: { type: 'object', required: ['disabled'], properties: { disabled: { type: 'boolean' } } } },
+  }, async (req, reply) => {
+    const { disabled } = req.body;
+    const res = await col.updateOne({ _id: req.params.id }, { $set: { disabled }, $inc: { sessionVersion: 1 }, $unset: { reset: '' } });
+    return res.matchedCount ? { disabled } : fail(reply, 404, 'not_found');
+  });
+
+  app.post<ById>('/api/v1/admin/churches/:id/reset-link', {
+    preHandler, bodyLimit, schema: { ...adminRoute, summary: 'A reset link to pass on by hand, for accounts without email; works once, for 24 hours' },
+  }, async (req, reply) => {
+    if (!await col.findOne({ _id: req.params.id })) return fail(reply, 404, 'not_found');
+    return { link: await createResetLink(req.params.id, 24 * 60 * MINUTE) };
+  });
+
+  app.delete<ById>('/api/v1/admin/churches/:id', { preHandler, schema: { ...adminRoute, summary: 'Delete a church and its usage' } }, async (req, reply) =>
+    (await removeChurch(req.params.id)) ? { deleted: true } : fail(reply, 404, 'not_found'));
 }
