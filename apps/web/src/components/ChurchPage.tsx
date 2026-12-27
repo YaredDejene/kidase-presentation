@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { COUNTRIES, type ChurchProfile, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
 import { field, select } from '../theme';
@@ -15,6 +15,11 @@ interface Props {
   resetToken: string | null;
   /** A new session after signing in, up or saving; null after signing out. */
   onSession: (s: ChurchSession | null) => void;
+  /** The server no longer accepts the session. */
+  onSessionEnded: () => void;
+  sessionEnded: boolean;
+  /** Called once, to look for changes made on another device. */
+  onOpen: () => void;
   onBack: () => void;
   uiLang: UiLang;
   isDark: boolean;
@@ -33,9 +38,12 @@ const small: React.CSSProperties = { ...outline, width: 34, height: 34, padding:
 
 const EMPTY: ChurchProfile = { churchName: '', country: '', city: '', prayerCountry: 'et', languages: [] };
 
-export const ChurchPage: React.FC<Props> = ({ session, resetToken, onSession, onBack, uiLang, isDark, languages, capacity }) => {
+export const ChurchPage: React.FC<Props> = ({ session, resetToken, onSession, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
   const t = CHURCH_T[uiLang];
   const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'signin');
+  // Edits that could not be saved because the session had ended, put back after signing in again.
+  const [unsaved, setUnsaved] = useState<{ id: string; profile: ChurchProfile } | null>(null);
+  useEffect(onOpen, []);
   const shared = { uiLang, isDark, languages, capacity, onSession };
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 110, background: 'var(--bg)', color: 'var(--text)', overflow: 'auto' }}>
@@ -47,9 +55,11 @@ export const ChurchPage: React.FC<Props> = ({ session, resetToken, onSession, on
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : t.title}</h1>
         {mode === 'reset'
           ? <Reset {...shared} token={resetToken!} onDone={s => { onSession(s); setMode('signin'); }} setMode={setMode} />
-          : session ? <Profile key={session.church.id} {...shared} session={session} />
+          : session ? <Profile key={session.church.id} {...shared} session={session} unsaved={unsaved?.id === session.church.id ? unsaved.profile : undefined}
+            onEnded={profile => { setUnsaved({ id: session.church.id, profile }); onSessionEnded(); }} />
             : <>
               <p style={{ ...hint, fontSize: 14 }}>{t.intro}</p>
+              {sessionEnded && <p role="alert" style={{ margin: '16px 0 0', fontSize: 14, fontWeight: 500 }}>{t.errors.unauthorized}</p>}
               {mode === 'signup' ? <SignUp {...shared} setMode={setMode} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} />}
             </>}
       </main>
@@ -189,21 +199,36 @@ const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
   );
 };
 
-const Profile: React.FC<Shared & { session: ChurchSession }> = ({ session, onSession, ...shared }) => {
+/** An editable copy of saved values. When those change elsewhere, fields the user has not touched follow. */
+function useDraft<V extends object>(saved: V, edited = saved): [V, (v: V) => void] {
+  const [base, setBase] = useState(saved);
+  const [draft, setDraft] = useState(edited);
+  if (JSON.stringify(saved) !== JSON.stringify(base)) {
+    const edits = Object.entries(draft).filter(([k, v]) => v !== base[k as keyof V]);
+    setBase(saved);
+    setDraft({ ...saved, ...Object.fromEntries(edits) });
+  }
+  return [draft, setDraft];
+}
+
+const Profile: React.FC<Shared & { session: ChurchSession; unsaved?: ChurchProfile; onEnded: (draft: ChurchProfile) => void }> = ({ session, onSession, unsaved, onEnded, ...shared }) => {
   const { uiLang, isDark } = shared;
   const t = CHURCH_T[uiLang];
   const { church, token } = session;
-  const [profile, setProfile] = useState<ChurchProfile>(church.profile);
-  const [names, setNames] = useState<LoginNames>(() => namesOf(church));
+  const [profile, setProfile] = useDraft<ChurchProfile>(church.profile, unsaved);
+  const [names, setNames] = useDraft<LoginNames>(namesOf(church));
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
   const save = useAction(uiLang), account = useAction(uiLang), remove = useAction(uiLang);
-  /** An ended session leads back to the sign-in form. */
-  const guarded = (action: () => Promise<unknown>) => () => action().catch(e => { if (e instanceof api.ChurchError && e.status === 401) onSession(null); throw e; });
+  /** An ended session leads back to the sign-in form, keeping the edits. */
+  const guarded = (action: () => Promise<unknown>) => () => action().catch(e => { if (e instanceof api.ChurchError && e.status === 401) onEnded(profile); throw e; });
   return (
     <>
-      <Form onSubmit={() => save.run(guarded(async () => onSession({ token, church: await api.saveProfile(token, profile) })))}>
+      <Form onSubmit={() => save.run(guarded(async () => {
+        const saved = await api.saveProfile(token, profile);
+        onSession({ token, church: saved }); setProfile(saved.profile);
+      }))}>
         <ProfileFields profile={profile} setProfile={setProfile} {...shared} />
         <Submit busy={save.busy} error={save.error} label={save.busy ? t.saving : t.save} />
         <Saved show={save.done} label={t.saved} />

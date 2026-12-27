@@ -10,6 +10,7 @@ const ADMIN = { email: 'admin@test.org', password: 'secret123' };
 const profile = { churchName: 'ቅድስት ማርያም', churchNameEn: 'St Mary', country: 'SE', city: 'Stockholm', prayerCountry: 'et', languages: ['Lang2', 'Lang1'] };
 const PASSWORD = 'long enough';
 const sent: { to: string; text: string }[] = [];
+let mailDown = false;
 let mongod: MongoMemoryServer; let client: MongoClient; let db: Db; let app: FastifyInstance;
 
 beforeAll(async () => {
@@ -17,7 +18,7 @@ beforeAll(async () => {
   client = new MongoClient(mongod.getUri()); await client.connect();
   db = client.db('test'); await ensureIndexes(db);
   app = await buildApp({ repos: createMongoRepositories(db), db, adminEmail: ADMIN.email, adminPassword: ADMIN.password, jwtSecret: 'test-secret',
-    siteUrl: 'https://kidase.test', sendEmail: async (to, _subject, text) => { sent.push({ to, text }); } });
+    siteUrl: 'https://kidase.test', sendEmail: async (to, _subject, text) => { if (mailDown) throw new Error('mail is down'); sent.push({ to, text }); } });
   await app.ready();
 });
 afterAll(async () => { await app?.close(); await client?.close(); await mongod?.stop(); });
@@ -42,7 +43,7 @@ describe('church accounts', () => {
     expect(res.statusCode).toBe(201);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).not.toContain('passwordHash');
-    for (const id of ['mary@church.org', 'MARY@church.org', '0046701234567', '+46 (70) 1234567', 'stmary']) {
+    for (const id of ['mary@church.org', 'MARY@church.org', '0046701234567', '+46 (70) 1234567', '+46 (0)70 123 45 67', 'stmary']) {
       expect((await login(id)).statusCode, id).toBe(200);
     }
     expect((await login('stmary', 'wrong password')).json()).toEqual({ error: 'bad_credentials' });
@@ -150,11 +151,31 @@ describe('forgotten password', () => {
     const { token } = (await signup()).json();
     await forgot('mary@church.org');
     const link = await mailed();
-    await db.collection('churches').updateOne({}, { $set: { 'reset.expiresAt': new Date(Date.now() - 1) } });
+    await db.collection('churches').updateOne({}, { $set: { 'resets.0.expiresAt': new Date(Date.now() - 1) } });
     expect((await reset(link)).statusCode).toBe(400);
-    await db.collection('churches').updateOne({}, { $set: { 'reset.expiresAt': new Date(Date.now() + 60_000) } });
+    await db.collection('churches').updateOne({}, { $set: { 'resets.0.expiresAt': new Date(Date.now() + 60_000) } });
     await call('PUT', '/church/account', { email: 'new@church.org', currentPassword: PASSWORD }, token);
     expect((await reset(link)).statusCode).toBe(400);
+  });
+
+  it('sends again right away when the email service failed', async () => {
+    await signup();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mailDown = true;
+    await forgot('mary@church.org');
+    await vi.waitFor(async () => { expect(log).toHaveBeenCalled(); });
+    mailDown = false; log.mockRestore();
+    await forgot('mary@church.org');
+    expect((await reset(await mailed())).statusCode).toBe(200);
+  });
+
+  it('keeps an admin link valid when someone asks for an email', async () => {
+    const { church } = (await signup()).json();
+    const { link } = (await call('POST', `/admin/churches/${church.id}/reset-link`, undefined, await adminToken())).json();
+    await forgot('mary@church.org');
+    const emailed = await mailed();
+    expect((await reset(tokenIn(link))).statusCode).toBe(200);
+    expect((await reset(emailed)).statusCode).toBe(400);
   });
 
   it('lets the admin make a link for an account without email', async () => {
@@ -170,17 +191,20 @@ describe('usage and admin', () => {
   const list = async () => (await call('GET', '/admin/churches', undefined, await adminToken())).json().churches;
   const seen = (secondsAgo: number) => db.collection('churches').updateOne({}, { $set: { lastSeenAt: new Date(Date.now() - secondsAgo * 1000) } });
 
-  it('counts the time between pings, once per stretch, and skips long silences', async () => {
+  it('counts time on screen, once per stretch and never more than has passed', async () => {
     const { token } = (await signup()).json();
-    const ping = () => call('POST', '/church/ping', undefined, token);
-    await ping();
+    const ping = (seconds: number) => call('POST', '/church/ping', { seconds }, token);
+    await ping(300);
     expect(await list()).toMatchObject([{ days30: 1, minutes30: 0 }]);
     await seen(300);
-    await Promise.all([ping(), ping()]);
+    await Promise.all([ping(300), ping(300)]);
     expect(await list()).toMatchObject([{ days30: 1, minutes30: 5 }]);
     await seen(3600);
-    await ping();
-    expect(await list()).toMatchObject([{ days30: 1, minutes30: 5 }]);
+    await ping(60);
+    expect(await list()).toMatchObject([{ days30: 1, minutes30: 6 }]);
+    await seen(3600);
+    await ping(3000);
+    expect(await list()).toMatchObject([{ days30: 1, minutes30: 6 }]);
   });
 
   it('lists churches for the admin only, without secrets', async () => {
@@ -193,7 +217,7 @@ describe('usage and admin', () => {
     const { token, church } = (await signup()).json();
     const admin = await adminToken();
     const setDisabled = (disabled: boolean) => call('PUT', `/admin/churches/${church.id}/disabled`, { disabled }, admin);
-    await call('POST', '/church/ping', undefined, token);
+    await call('POST', '/church/ping', { seconds: 0 }, token);
     expect((await setDisabled(true)).statusCode).toBe(200);
     expect((await call('GET', '/church/me', undefined, token)).statusCode).toBe(401);
     expect((await login('stmary')).json()).toEqual({ error: 'disabled' });

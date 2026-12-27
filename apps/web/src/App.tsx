@@ -118,8 +118,12 @@ const SESSION: Session | null = (() => { const s = readJson<Session>(sessionStor
 const CHURCH = loadSession();
 const START_LANGUAGES = CHURCH?.church.profile.languages.length ? CHURCH.church.profile.languages : PREFS.languages ?? [];
 /** Token of a password reset link, taken out of the address bar at once. */
-const RESET_TOKEN = /^#reset=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
-if (RESET_TOKEN) { try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ } }
+function takeResetToken(): string | null {
+  const token = /^#reset=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
+  if (token) { try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ } }
+  return token;
+}
+const RESET_TOKEN = takeResetToken();
 const PING_EVERY = 5 * 60_000;
 
 const ETHIOPIC = "'Noto Serif Ethiopic Variable',serif";
@@ -128,6 +132,9 @@ const MOBILE_QUERY = '(max-width: 768px)';
 /** Most languages any template in the payload shows at once; slides with smaller templates show the first ones. */
 const languageCapacity = (payload: RenderPayload) =>
   Math.max(0, ...Object.values(payload.templates).map(def => def.languages.length));
+
+/** The presentation's own selection. Older payloads have no `enabled` flag. */
+const defaultSlots = (payload: RenderPayload) => payload.languages.filter(l => l.enabled !== false).map(l => l.slot);
 
 export const App: React.FC = () => {
   const isMobile = useMediaQuery(MOBILE_QUERY);
@@ -154,6 +161,7 @@ export const App: React.FC = () => {
   // Set when a reload only adds a language, so the slide stays up while its text arrives.
   const quietReload = useRef(false);
   const [resetToken, setResetToken] = useState(RESET_TOKEN);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const [church, setChurch] = useState<ChurchSession | null>(CHURCH);
   const profile = church?.church.profile;
   // As sent by the API, with the name placeholders still in the text.
@@ -219,7 +227,7 @@ export const App: React.FC = () => {
         setSlideIndex(i => Math.min(wanted || i, Math.max(payload.totalSlides - 1, 0)));
         // Start with the presentation's own selection; viewers can switch to any other language.
         const avail = payload.languages.map(l => l.slot);
-        const defaults = payload.languages.filter(l => l.enabled !== false).map(l => l.slot); // older payloads have no flag
+        const defaults = defaultSlots(payload);
         const cap = languageCapacity(payload);
         const linked = pendingLanguages.current?.map(n => payload.languages.find(l => langSlug(l.name) === n)?.slot).filter((s): s is LangSlot => !!s);
         pendingLanguages.current = undefined;
@@ -313,41 +321,64 @@ export const App: React.FC = () => {
     return shown.sort((a, b) => (rank(a.slot) === rank(b.slot) ? 0 : rank(a.slot) - rank(b.slot)));
   }, [render, activeSlots, profile]);
 
-  const updateChurch = useCallback((next: ChurchSession | null) => {
+  const churchRef = useRef(church);
+  /** Stores a session and applies what is new in it: everything after signing in, later only the settings that changed. */
+  const updateChurch = (next: ChurchSession | null, keepLink = false) => {
+    const before = churchRef.current?.church;
+    churchRef.current = next;
     storeSession(next);
     setChurch(next);
+    setSessionEnded(false);
     setResetToken(null);
     if (!next) return;
-    setCountry(next.church.profile.prayerCountry);
-    if (next.church.profile.languages.length) setActiveSlots(next.church.profile.languages.slice(0, capacity || undefined));
-  }, [capacity]);
+    const now = next.church.profile;
+    const old = before?.id === next.church.id ? before.profile : undefined;
+    if (now.prayerCountry !== old?.prayerCountry && !(keepLink && LINK.country)) setCountry(now.prayerCountry);
+    if (now.languages.join() !== (old?.languages ?? []).join() && !(keepLink && LINK.languages)) {
+      // An emptied list goes back to the presentation's own selection.
+      setActiveSlots(payload ? (now.languages.length ? now.languages : defaultSlots(payload)).slice(0, capacity) : now.languages);
+      if (!payload) setLangsParam(now.languages.join(',') || 'default');
+    }
+  };
+  const endSession = () => { updateChurch(null); setSessionEnded(true); };
+  /** Picks up changes made on another device. Offline, the stored profile stays. */
+  const refreshChurch = () => {
+    const asked = churchRef.current;
+    if (!asked) return;
+    // Skip the answer when the church signed out, or saved, before it came.
+    fetchChurch(asked.token).then(fresh => {
+      if (churchRef.current === asked && JSON.stringify(fresh) !== JSON.stringify(asked.church)) latest.current.updateChurch({ token: asked.token, church: fresh }, true);
+    }).catch(e => { if (churchRef.current === asked && e instanceof ChurchError && e.status === 401) latest.current.endSession(); });
+  };
+  // The versions of the current render, for answers that arrive later.
+  const latest = useRef({ updateChurch, endSession });
+  latest.current = { updateChurch, endSession };
+  useEffect(refreshChurch, []);
 
-  // Pick up changes made on another device, and sign out when the session has ended. Offline, the stored profile stays.
+  // A reset link opened in a tab that already shows the app only changes the hash.
   useEffect(() => {
-    if (!CHURCH) return;
-    // Signed out, or in again, before the answer came.
-    const outdated = () => loadSession()?.token !== CHURCH.token;
-    fetchChurch(CHURCH.token).then(fresh => {
-      if (outdated() || JSON.stringify(fresh) === JSON.stringify(CHURCH.church)) return;
-      const next = { token: CHURCH.token, church: fresh };
-      storeSession(next);
-      setChurch(next);
-      if (!LINK.country) setCountry(fresh.profile.prayerCountry);
-      if (!LINK.languages && fresh.profile.languages.length) setActiveSlots(fresh.profile.languages);
-    }).catch(e => { if (e instanceof ChurchError && e.status === 401 && !outdated()) { storeSession(null); setChurch(null); } });
+    const onHash = () => { const token = takeResetToken(); if (token) { setResetToken(token); setScreen('church'); } };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   // Tell the server the app is in use, while it is on screen.
   const churchToken = church?.token;
   useEffect(() => {
     if (!churchToken) return;
-    const send = () => { ping(churchToken).catch(() => { /* offline time is not counted */ }); };
-    const whileVisible = () => { if (!document.hidden) send(); };
-    whileVisible();
-    const timer = setInterval(whileVisible, PING_EVERY);
-    // Also when the tab is hidden or closed, so the last few minutes count.
-    document.addEventListener('visibilitychange', send);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', send); };
+    // Only time on screen counts: the clock restarts whenever the tab is shown again.
+    let since = performance.now();
+    const send = () => {
+      const now = performance.now();
+      ping(churchToken, (now - since) / 1000).catch(() => { /* offline time is not counted */ });
+      since = now;
+    };
+    if (!document.hidden) send();
+    const timer = setInterval(() => { if (!document.hidden) send(); }, PING_EVERY);
+    // Report when the tab is hidden or closed too, so the last few minutes count.
+    const onVisibility = () => { if (document.hidden) send(); else since = performance.now(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); };
   }, [churchToken]);
 
   useEffect(() => {
@@ -654,7 +685,7 @@ export const App: React.FC = () => {
       )}
 
       {screen === 'church' && (
-        <Suspense fallback={null}><ChurchPage session={church} resetToken={resetToken} onSession={updateChurch} onBack={() => { setResetToken(null); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
+        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} resetToken={resetToken} sessionEnded={sessionEnded} onSession={updateChurch} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
       )}
       {screen === 'admin' && (
         <Suspense fallback={null}><Admin token={adminToken} setToken={updateToken} onBack={() => setScreen('viewer')} theme={theme} toggleTheme={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} isDark={isDark} /></Suspense>

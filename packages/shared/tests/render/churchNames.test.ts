@@ -40,5 +40,11 @@ describe('fillChurchNames', () => {
     const [own] = fillChurchNames(kept.slides, 'et', { ...profile, patriarch: 'አባ ሌላ' });
     expect(own.block.Lang2).toContain('አባ ሌላ');
     expect(own.block.Lang2).not.toContain('ማትያስ');
+    expect(own.block.Lang4).toContain('Abba Matthias');
+    const [english] = fillChurchNames(kept.slides, 'et', { ...profile, patriarchEn: 'Abba Other' });
+    expect(english.block.Lang2).toContain('አባ ማትያስ');
+    expect(english.block.Lang7).toContain('Abba Other');
+    const [dollar] = fillChurchNames(kept.slides, 'et', { ...profile, churchName: "a$&b$$c$'" });
+    expect(dollar.block.Lang2).toContain("a$&b$$c$', ");
   });
 });

@@ -32,9 +32,9 @@ export const deleteChurch = (token: string, password: string) => call<unknown>('
 export const forgotPassword = (email: string) => call<unknown>('POST', 'forgot', { email });
 export const resetPassword = (token: string, password: string) => call<ChurchSession>('POST', 'reset', { token, password });
 
-/** Tells the server the app is in use. `keepalive` lets the last one out while the tab closes. */
-export const ping = (token: string) =>
-  fetch(`${BASE}/api/v1/church/ping`, { method: 'POST', keepalive: true, headers: { authorization: `Bearer ${token}` } });
+/** Reports how long the app was on screen since the last report. `keepalive` lets the last one out while the tab closes. */
+export const ping = (token: string, seconds: number) =>
+  fetch(`${BASE}/api/v1/church/ping`, { method: 'POST', keepalive: true, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ seconds }) });
 
 /** Kept with its profile, so the church's names and languages are there from the first slide and offline. */
 export function loadSession(): ChurchSession | null {

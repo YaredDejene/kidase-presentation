@@ -1,8 +1,8 @@
 import { applyCountry, type Country } from './country';
-import type { LangSlot } from './entities/Presentation';
+import { LANG_SLOTS, LANG_VALUE_FIELD_MAP, type LangSlot } from './entities/Presentation';
 import type { SlideBlock, SlideTitle } from './entities/Slide';
 import type { Variable } from './entities/Variable';
-import { placeholderService } from '../services/PlaceholderService';
+import { placeholderService, usesEnglish } from '../services/PlaceholderService';
 
 /** What a church sets for itself on the web app. Names are in Amharic script, the `En` ones for the other languages. */
 export interface ChurchProfile {
@@ -45,8 +45,10 @@ export function fillChurchNames<S extends NamedSlide>(slides: S[], country: Coun
   const blank: Variable[] = NAME_PLACEHOLDERS.map(name => ({ id: name, presentationId: '', name, value: '' }));
   const variables = applyCountry(blank, country).map((v): Variable => {
     const [name, english] = own[v.name] ?? [];
-    // Placeholder replacement gives the English value to every language outside the Ethiopic script.
-    return name || english ? { id: v.id, presentationId: '', name: v.name, value: name || english!, valueLang4: english || name } : v;
+    // The patriarch has a name in every language already; the other two would leave a gap, so one name serves both.
+    const other = v.name === '@PATRIARCH_NAME' ? undefined : name || english;
+    const values = LANG_SLOTS.map(slot => [LANG_VALUE_FIELD_MAP[slot], (usesEnglish(slot) ? english : name) || other] as const);
+    return { ...v, ...Object.fromEntries(values.filter(([, value]) => value)) };
   });
   return slides.map(s => ({
     ...s,

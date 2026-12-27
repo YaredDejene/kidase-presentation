@@ -20,8 +20,10 @@ export interface ChurchDoc {
   createdAt: Date;
   lastSeenAt?: Date;
   profile: ChurchProfile;
-  /** The open password reset link; only the hash of its token is kept. */
-  reset?: { hash: string; expiresAt: Date; sentAt: Date };
+  /** Open password reset links; only the hash of each token is kept. A new link leaves earlier ones valid, so nobody can cancel another's. */
+  resets?: { hash: string; expiresAt: Date }[];
+  /** When the last reset email went out. */
+  resetMailedAt?: Date;
 }
 
 /** One row per church per UTC day. */
@@ -34,7 +36,8 @@ const usage = (db: Db): Collection<UsageDoc> => db.collection<UsageDoc>('church_
 export async function ensureChurchIndexes(db: Db): Promise<void> {
   // Sparse, so accounts without one of the three do not collide with each other.
   await Promise.all([
-    ...(['email', 'phone', 'username', 'reset.hash'] as const).map(k => churches(db).createIndex({ [k]: 1 }, { unique: true, sparse: true })),
+    ...(['email', 'phone', 'username'] as const).map(k => churches(db).createIndex({ [k]: 1 }, { unique: true, sparse: true })),
+    churches(db).createIndex({ 'resets.hash': 1 }, { sparse: true }),
     usage(db).createIndex({ churchId: 1, day: 1 }),
   ]);
 }
@@ -58,9 +61,9 @@ const NO_ACCOUNT_HASH = `${'00'.repeat(16)}:${'00'.repeat(KEY_LEN)}`;
 // ---- Login names ----
 interface LoginNames { email?: string; phone?: string; username?: string }
 
-/** "+46 70-123 45 67" and "0046701234567" both become "+46701234567"; null when it is no international number. */
+/** "+46 (0)70-123 45 67" and "0046701234567" both become "+46701234567"; null when it is no international number. */
 export function normalizePhone(raw: string): string | null {
-  const digits = raw.replace(/[\s().-]/g, '').replace(/^00/, '+');
+  const digits = raw.replace('(0)', '').replace(/[\s().-]/g, '').replace(/^00/, '+');
   return /^\+[1-9]\d{7,14}$/.test(digits) ? digits : null;
 }
 
@@ -130,8 +133,8 @@ const bodyLimit = 32 * 1024;
 const limited = (max: number, timeWindow: string) => ({ rateLimit: { max, timeWindow } });
 
 const MINUTE = 60_000;
-/** Viewers ping every 5 minutes; a longer silence means the app was closed or offline and is not counted. */
-const MAX_PING_GAP = 6 * MINUTE;
+/** Viewers ping every 5 minutes; a longer stretch means the computer slept in between and is not counted. */
+const MAX_PING_SECONDS = 6 * 60;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -232,7 +235,7 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
         $set: { ...login, ...(newPassword && { passwordHash: await hashPassword(newPassword) }) },
         $inc: { sessionVersion: newPassword ? 1 : 0 },
         // An open reset link may sit in the mailbox that was just replaced.
-        $unset: Object.fromEntries([...removed, 'reset'].map(k => [k, ''])),
+        $unset: Object.fromEntries([...removed, 'resets', 'resetMailedAt'].map(k => [k, ''])),
       }, { returnDocument: 'after' });
       return updated ? session(updated) : fail(reply, 401, 'unauthorized');
     } catch (e) { return fail(reply, 409, takenCode(e)); }
@@ -253,7 +256,8 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
   async function createResetLink(churchId: string, validFor: number): Promise<string> {
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
-    await col.updateOne({ _id: churchId }, { $set: { reset: { hash: sha256(token), expiresAt: new Date(now.getTime() + validFor), sentAt: now } } });
+    await col.updateOne({ _id: churchId }, { $pull: { resets: { expiresAt: { $lte: now } } } });
+    await col.updateOne({ _id: churchId }, { $push: { resets: { hash: sha256(token), expiresAt: new Date(now.getTime() + validFor) } } });
     // In the fragment, so the token never reaches a server log.
     return `${opts.siteUrl}/#reset=${token}`;
   }
@@ -269,10 +273,12 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
     if (!sendEmail) return fail(reply, 503, 'email_unavailable');
     // Not awaited: the time a real email takes would give the account away.
     void (async () => {
-      const church = await col.findOne({ email: req.body.email.trim().toLowerCase(), disabled: false });
-      if (!church?.email) return;
       // One email per account every 5 minutes, whoever asks.
-      if (church.reset && Date.now() - church.reset.sentAt.getTime() < 5 * MINUTE) return;
+      const church = await col.findOneAndUpdate(
+        { email: req.body.email.trim().toLowerCase(), disabled: false, $or: [{ resetMailedAt: { $exists: false } }, { resetMailedAt: { $lte: new Date(Date.now() - 5 * MINUTE) } }] },
+        { $set: { resetMailedAt: new Date() } },
+      );
+      if (!church?.email) return;
       const link = await createResetLink(church._id, 60 * MINUTE);
       await sendEmail(church.email, 'Reset your Kidase password | የይለፍ ቃልዎን ይቀይሩ', [
         'Open this link to choose a new password. It works once, for 1 hour.',
@@ -280,7 +286,11 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
         link,
         'If you did not ask for this, you can ignore this email.',
         'ይህን ካልጠየቁ ኢሜይሉን ችላ ይበሉት።',
-      ].join('\n\n'));
+      ].join('\n\n')).catch(async e => {
+        // Nothing went out, so let the next request try again.
+        await col.updateOne({ _id: church._id }, { $unset: { resetMailedAt: '' } });
+        throw e;
+      });
     })().catch(e => console.error('Password reset email failed:', (e as Error).message));
     return { ok: true };
   });
@@ -293,33 +303,44 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
     },
   }, async (req, reply) => {
     const church = await col.findOneAndUpdate(
-      { 'reset.hash': sha256(req.body.token), 'reset.expiresAt': { $gt: new Date() }, disabled: false },
-      { $set: { passwordHash: await hashPassword(req.body.password) }, $inc: { sessionVersion: 1 }, $unset: { reset: '' } },
+      { resets: { $elemMatch: { hash: sha256(req.body.token), expiresAt: { $gt: new Date() } } }, disabled: false },
+      { $set: { passwordHash: await hashPassword(req.body.password) }, $inc: { sessionVersion: 1 }, $unset: { resets: '', resetMailedAt: '' } },
       { returnDocument: 'after' },
     );
     return church ? session(church) : fail(reply, 400, 'invalid_link');
   });
 
   // ---- Usage ----
-  app.post('/api/v1/church/ping', { bodyLimit, schema: { ...secured, summary: 'Count the time since the last ping as use of the app' } }, async (req, reply) => {
+  app.post<{ Body: { seconds: number } }>('/api/v1/church/ping', {
+    bodyLimit,
+    schema: {
+      ...secured, summary: 'Report how long the app was on screen since the last ping',
+      body: { type: 'object', required: ['seconds'], properties: { seconds: { type: 'number', minimum: 0 } } },
+    },
+  }, async (req, reply) => {
     const church = await currentChurch(req, reply);
     if (!church) return reply;
     const now = new Date();
-    // Swapping lastSeenAt in one step hands each stretch of time to one ping, so two open tabs do not count double.
+    // Swapping lastSeenAt in one step hands each stretch of time to one ping, so two open tabs do not count double,
+    // and nobody can report more time than has passed.
     const before = await col.findOneAndUpdate({ _id: church._id }, { $set: { lastSeenAt: now } }, { returnDocument: 'before' });
     if (!before) return fail(reply, 401, 'unauthorized');
-    const gap = before.lastSeenAt ? now.getTime() - before.lastSeenAt.getTime() : 0;
-    const seconds = gap > 0 && gap <= MAX_PING_GAP ? gap / 1000 : 0;
+    const passed = before.lastSeenAt ? Math.max(0, (now.getTime() - before.lastSeenAt.getTime()) / 1000) : 0;
+    const seconds = req.body.seconds <= MAX_PING_SECONDS ? Math.min(req.body.seconds, passed) : 0;
     const day = isoDay(now);
     await usage(opts.db).updateOne(
       { _id: `${church._id}:${day}` },
       { $setOnInsert: { churchId: church._id, day, firstAt: now }, $set: { lastAt: now }, $inc: { seconds } },
       { upsert: true },
     );
+    // Deleted while this was running: leave nothing behind.
+    if (!await col.findOne({ _id: church._id })) await usage(opts.db).deleteMany({ churchId: church._id });
     return { ok: true };
   });
 
   async function removeChurch(id: string): Promise<boolean> {
+    // Usage first, so a failure halfway leaves an account that can be deleted again; then once more for a ping in between.
+    await usage(opts.db).deleteMany({ churchId: id });
     const { deletedCount } = await col.deleteOne({ _id: id });
     await usage(opts.db).deleteMany({ churchId: id });
     return deletedCount > 0;
@@ -353,7 +374,7 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
     schema: { ...adminRoute, summary: 'Disable a church (ends its sessions) or enable it again', body: { type: 'object', required: ['disabled'], properties: { disabled: { type: 'boolean' } } } },
   }, async (req, reply) => {
     const { disabled } = req.body;
-    const res = await col.updateOne({ _id: req.params.id }, { $set: { disabled }, $inc: { sessionVersion: 1 }, $unset: { reset: '' } });
+    const res = await col.updateOne({ _id: req.params.id }, { $set: { disabled }, $inc: { sessionVersion: 1 }, $unset: { resets: '', resetMailedAt: '' } });
     return res.matchedCount ? { disabled } : fail(reply, 404, 'not_found');
   });
 
