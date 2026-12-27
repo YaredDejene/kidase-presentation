@@ -1,4 +1,5 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { COUNTRIES, type ChurchProfile, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
 import { field, select } from '../theme';
 import { T, UiLang, langName } from '../i18n';
@@ -67,7 +68,7 @@ function useAction(uiLang: UiLang) {
     try { await action(); setState({ done: true }); }
     catch (e) { const { errors } = CHURCH_T[uiLang]; setState({ error: errors[(e as Error).message] ?? errors.failed }); }
   };
-  return { ...state, run };
+  return { ...state, run, clear: () => setState({}) };
 }
 
 const Form: React.FC<{ onSubmit: () => void; children: React.ReactNode }> = ({ onSubmit, children }) => (
@@ -145,19 +146,42 @@ const Reset: React.FC<WithMode & { token: string; onDone: (s: ChurchSession) => 
   );
 };
 
+/** API errors about the login details, which are on the first step. */
+const LOGIN_ERROR = /^(contact_required|invalid_(email|phone|username)|\w+_taken)$/;
+
+/** Login details first, then the church profile; the account is created once both are filled in. */
 const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
   const { uiLang, isDark } = shared;
   const t = CHURCH_T[uiLang];
+  const [step, setStep] = useState<1 | 2>(1);
   const [profile, setProfile] = useState(EMPTY);
   const [names, setNames] = useState<LoginNames>({ email: '', phone: '', username: '' });
   const [password, setPassword] = useState('');
-  const { busy, error, run } = useAction(uiLang);
-  return (
-    <Form onSubmit={() => run(async () => onSession(await api.signUp({ ...names, password, profile })))}>
+  const { busy, error, run, clear } = useAction(uiLang);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const goTo = (next: 1 | 2) => { flushSync(() => setStep(next)); heading.current?.focus(); heading.current?.scrollIntoView({ block: 'center' }); };
+  const create = () => run(async () => {
+    try { onSession(await api.signUp({ ...names, password, profile })); }
+    catch (e) { if (LOGIN_ERROR.test((e as Error).message)) goTo(1); throw e; }
+  });
+  const title = (label: string) => (
+    <div>
+      <p style={{ ...hint, marginBottom: 4 }}>{t.step(step)}</p>
+      <h2 ref={heading} tabIndex={-1} style={{ ...h2, outline: 'none' }}>{label}</h2>
+    </div>
+  );
+  return step === 1 ? (
+    <Form key="login" onSubmit={() => { clear(); goTo(2); }}>
       <button type="button" style={linkBtn} onClick={() => setMode('signin')}>{t.haveOne}</button>
-      <h2 style={h2}>{t.account}</h2>
+      {title(t.account)}
       <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
       <NewPassword label={t.password} note={t.passwordHint} value={password} onChange={setPassword} isDark={isDark} required />
+      <Submit error={error} label={t.next} />
+    </Form>
+  ) : (
+    <Form key="profile" onSubmit={create}>
+      <button type="button" style={linkBtn} onClick={() => { clear(); goTo(1); }}>← {t.previous}</button>
+      {title(t.title)}
       <ProfileFields profile={profile} setProfile={setProfile} {...shared} />
       <p style={hint}>{t.usageNotice}</p>
       <Submit busy={busy} error={error} label={t.signUp} />
@@ -181,7 +205,7 @@ const Profile: React.FC<Shared & { session: ChurchSession }> = ({ session, onSes
     <>
       <Form onSubmit={() => save.run(guarded(async () => onSession({ token, church: await api.saveProfile(token, profile) })))}>
         <ProfileFields profile={profile} setProfile={setProfile} {...shared} />
-        <Submit {...save} label={save.busy ? t.saving : t.save} />
+        <Submit busy={save.busy} error={save.error} label={save.busy ? t.saving : t.save} />
         <Saved show={save.done} label={t.saved} />
       </Form>
       <Form onSubmit={() => account.run(guarded(async () => {
@@ -192,7 +216,7 @@ const Profile: React.FC<Shared & { session: ChurchSession }> = ({ session, onSes
         <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
         <NewPassword label={`${t.newPassword} (${t.optional})`} note={`${t.passwordHint} ${t.newPasswordHint}`} value={newPassword} onChange={setNewPassword} isDark={isDark} />
         <Input label={t.currentPassword} value={password} onChange={setPassword} isDark={isDark} required type="password" autoComplete="current-password" maxLength={128} />
-        <Submit {...account} label={account.busy ? t.saving : t.saveAccount} />
+        <Submit busy={account.busy} error={account.error} label={account.busy ? t.saving : t.saveAccount} />
         <Saved show={account.done} label={t.saved} />
         <p style={hint}>{t.usageNotice}</p>
       </Form>
@@ -200,7 +224,7 @@ const Profile: React.FC<Shared & { session: ChurchSession }> = ({ session, onSes
         <h2 style={h2}>{t.deleteTitle}</h2>
         <p style={hint}>{t.deleteSub}</p>
         <Input label={t.currentPassword} value={deletePassword} onChange={setDeletePassword} isDark={isDark} required type="password" autoComplete="off" maxLength={128} />
-        <Submit {...remove} label={t.deleteBtn} danger />
+        <Submit busy={remove.busy} error={remove.error} label={t.deleteBtn} danger />
       </Form>
     </>
   );
