@@ -1,0 +1,295 @@
+import React, { useId, useMemo, useState } from 'react';
+import { COUNTRIES, type ChurchProfile, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
+import { field, select } from '../theme';
+import { T, UiLang, langName } from '../i18n';
+import { CHURCH_T } from '../church/strings';
+import { countries, dioceses } from '../church/places';
+import * as api from '../church/churchApi';
+import type { Church, ChurchSession, LoginNames } from '../church/churchApi';
+import * as I from '../icons';
+
+interface Props {
+  session: ChurchSession | null;
+  /** Token of a password reset link the page was opened with. */
+  resetToken: string | null;
+  /** A new session after signing in, up or saving; null after signing out. */
+  onSession: (s: ChurchSession | null) => void;
+  onBack: () => void;
+  uiLang: UiLang;
+  isDark: boolean;
+  languages: OrderedLanguage[];
+  /** Most languages the template shows at once. */
+  capacity: number;
+}
+type Mode = 'signin' | 'signup' | 'forgot' | 'reset';
+
+const card: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 24, marginTop: 20, display: 'flex', flexDirection: 'column', gap: 16 };
+const h2: React.CSSProperties = { fontSize: 16, fontWeight: 600, margin: 0, color: 'var(--text)' };
+const hint: React.CSSProperties = { fontSize: 12.5, color: 'var(--muted)', margin: 0, lineHeight: 1.5 };
+const linkBtn: React.CSSProperties = { border: 'none', background: 'transparent', color: 'var(--accent)', fontSize: 13.5, fontWeight: 500, padding: '4px 0', cursor: 'pointer', textAlign: 'left' };
+const outline: React.CSSProperties = { height: 36, padding: '0 14px', borderRadius: 8, border: '1px solid var(--border2)', background: 'transparent', color: 'var(--text2)', fontSize: 13, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7 };
+const small: React.CSSProperties = { ...outline, width: 34, height: 34, padding: 0, justifyContent: 'center' };
+
+const EMPTY: ChurchProfile = { churchName: '', country: '', city: '', prayerCountry: 'et', languages: [] };
+
+export const ChurchPage: React.FC<Props> = ({ session, resetToken, onSession, onBack, uiLang, isDark, languages, capacity }) => {
+  const t = CHURCH_T[uiLang];
+  const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'signin');
+  const shared = { uiLang, isDark, languages, capacity, onSession };
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 110, background: 'var(--bg)', color: 'var(--text)', overflow: 'auto' }}>
+      <main style={{ maxWidth: 620, margin: '0 auto', padding: '20px 16px 100px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+          <button className="outline-btn" onClick={onBack} style={outline}><I.ChevronLeft size={15} /> {t.back}</button>
+          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => onSession(null)} style={outline}><I.LogOut /> {t.signOut}</button>}
+        </div>
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : t.title}</h1>
+        {mode === 'reset'
+          ? <Reset {...shared} token={resetToken!} onDone={s => { onSession(s); setMode('signin'); }} setMode={setMode} />
+          : session ? <Profile key={session.church.id} {...shared} session={session} />
+            : <>
+              <p style={{ ...hint, fontSize: 14 }}>{t.intro}</p>
+              {mode === 'signup' ? <SignUp {...shared} setMode={setMode} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} />}
+            </>}
+      </main>
+    </div>
+  );
+};
+
+interface Shared { uiLang: UiLang; isDark: boolean; languages: OrderedLanguage[]; capacity: number; onSession: (s: ChurchSession | null) => void }
+interface WithMode extends Shared { setMode: (m: Mode) => void }
+
+/** Runs a form action, keeping its busy, done and error state. */
+function useAction(uiLang: UiLang) {
+  const [state, setState] = useState<{ busy?: boolean; done?: boolean; error?: string }>({});
+  const run = async (action: () => Promise<unknown>) => {
+    setState({ busy: true });
+    try { await action(); setState({ done: true }); }
+    catch (e) { const { errors } = CHURCH_T[uiLang]; setState({ error: errors[(e as Error).message] ?? errors.failed }); }
+  };
+  return { ...state, run };
+}
+
+const Form: React.FC<{ onSubmit: () => void; children: React.ReactNode }> = ({ onSubmit, children }) => (
+  <form onSubmit={e => { e.preventDefault(); onSubmit(); }} style={card}>{children}</form>
+);
+const Submit: React.FC<{ busy?: boolean; error?: string; label: string; danger?: boolean }> = ({ busy, error, label, danger }) => (
+  <>
+    {error && <div role="alert" style={{ padding: '10px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: 'var(--text)', fontSize: 13.5 }}>{error}</div>}
+    <button type="submit" className={danger ? 'outline-btn' : 'accent-btn'} disabled={busy} style={{ height: 44, borderRadius: 9, fontSize: 14, fontWeight: 600, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1, ...(danger ? { background: 'transparent', color: '#ef4444', border: '1px solid rgba(239,68,68,0.5)' } : { background: 'var(--accent)', color: 'var(--on-accent)', border: 'none' }) }}>{label}</button>
+  </>
+);
+
+interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> { label: string; note?: string; value: string; onChange: (v: string) => void; isDark: boolean }
+const Input: React.FC<InputProps> = ({ label, note, value, onChange, isDark, ...rest }) => {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 }}>{label}{rest.required && ' *'}</label>
+      <input id={id} maxLength={120} {...rest} aria-describedby={note ? `${id}-note` : undefined} value={value} onChange={e => onChange(e.target.value)} style={{ ...field(isDark), width: '100%', height: 42 }} />
+      {note && <p id={`${id}-note`} style={{ ...hint, marginTop: 5 }}>{note}</p>}
+    </div>
+  );
+};
+const NewPassword: React.FC<{ label: string; note: string; value: string; onChange: (v: string) => void; isDark: boolean; required?: boolean }> = p =>
+  <Input {...p} type="password" autoComplete="new-password" minLength={8} maxLength={128} />;
+
+const SignIn: React.FC<WithMode> = ({ uiLang, isDark, onSession, setMode }) => {
+  const t = CHURCH_T[uiLang];
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const { busy, error, run } = useAction(uiLang);
+  return (
+    <Form onSubmit={() => run(async () => onSession(await api.signIn(login, password)))}>
+      <h2 style={h2}>{t.signIn}</h2>
+      <Input label={t.login} value={login} onChange={setLogin} isDark={isDark} required autoComplete="username" autoCapitalize="none" maxLength={254} />
+      <Input label={t.password} value={password} onChange={setPassword} isDark={isDark} required type="password" autoComplete="current-password" maxLength={128} />
+      <Submit busy={busy} error={error} label={t.signIn} />
+      <button type="button" style={linkBtn} onClick={() => setMode('forgot')}>{t.forgot}</button>
+      <button type="button" style={linkBtn} onClick={() => setMode('signup')}>{t.newHere}</button>
+    </Form>
+  );
+};
+
+const Forgot: React.FC<WithMode> = ({ uiLang, isDark, setMode }) => {
+  const t = CHURCH_T[uiLang];
+  const [email, setEmail] = useState('');
+  const { busy, done, error, run } = useAction(uiLang);
+  return (
+    <Form onSubmit={() => run(() => api.forgotPassword(email))}>
+      <h2 style={h2}>{t.forgotTitle}</h2>
+      {done ? <p role="status" style={{ ...hint, fontSize: 14, color: 'var(--text)' }}>{t.linkSent}</p> : (
+        <>
+          <p style={hint}>{t.forgotSub}</p>
+          <Input label={t.email} value={email} onChange={setEmail} isDark={isDark} required type="email" autoComplete="email" maxLength={254} />
+          <Submit busy={busy} error={error} label={t.sendLink} />
+        </>
+      )}
+      <p style={hint}>{t.forgotPhone}</p>
+      <button type="button" style={linkBtn} onClick={() => setMode('signin')}>{t.signIn}</button>
+    </Form>
+  );
+};
+
+const Reset: React.FC<WithMode & { token: string; onDone: (s: ChurchSession) => void }> = ({ uiLang, isDark, token, onDone, setMode }) => {
+  const t = CHURCH_T[uiLang];
+  const [password, setPassword] = useState('');
+  const { busy, error, run } = useAction(uiLang);
+  return (
+    <Form onSubmit={() => run(async () => onDone(await api.resetPassword(token, password)))}>
+      <h2 style={h2}>{t.resetTitle}</h2>
+      <NewPassword label={t.newPassword} note={t.passwordHint} value={password} onChange={setPassword} isDark={isDark} required />
+      <Submit busy={busy} error={error} label={t.savePassword} />
+      {error && <button type="button" style={linkBtn} onClick={() => setMode('forgot')}>{t.forgot}</button>}
+    </Form>
+  );
+};
+
+const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
+  const { uiLang, isDark } = shared;
+  const t = CHURCH_T[uiLang];
+  const [profile, setProfile] = useState(EMPTY);
+  const [names, setNames] = useState<LoginNames>({ email: '', phone: '', username: '' });
+  const [password, setPassword] = useState('');
+  const { busy, error, run } = useAction(uiLang);
+  return (
+    <Form onSubmit={() => run(async () => onSession(await api.signUp({ ...names, password, profile })))}>
+      <button type="button" style={linkBtn} onClick={() => setMode('signin')}>{t.haveOne}</button>
+      <h2 style={h2}>{t.account}</h2>
+      <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
+      <NewPassword label={t.password} note={t.passwordHint} value={password} onChange={setPassword} isDark={isDark} required />
+      <ProfileFields profile={profile} setProfile={setProfile} {...shared} />
+      <p style={hint}>{t.usageNotice}</p>
+      <Submit busy={busy} error={error} label={t.signUp} />
+    </Form>
+  );
+};
+
+const Profile: React.FC<Shared & { session: ChurchSession }> = ({ session, onSession, ...shared }) => {
+  const { uiLang, isDark } = shared;
+  const t = CHURCH_T[uiLang];
+  const { church, token } = session;
+  const [profile, setProfile] = useState<ChurchProfile>(church.profile);
+  const [names, setNames] = useState<LoginNames>(() => namesOf(church));
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const save = useAction(uiLang), account = useAction(uiLang), remove = useAction(uiLang);
+  /** An ended session leads back to the sign-in form. */
+  const guarded = (action: () => Promise<unknown>) => () => action().catch(e => { if (e instanceof api.ChurchError && e.status === 401) onSession(null); throw e; });
+  return (
+    <>
+      <Form onSubmit={() => save.run(guarded(async () => onSession({ token, church: await api.saveProfile(token, profile) })))}>
+        <ProfileFields profile={profile} setProfile={setProfile} {...shared} />
+        <Submit {...save} label={save.busy ? t.saving : t.save} />
+        <Saved show={save.done} label={t.saved} />
+      </Form>
+      <Form onSubmit={() => account.run(guarded(async () => {
+        const next = await api.saveAccount(token, { ...names, currentPassword: password, ...(newPassword && { newPassword }) });
+        onSession(next); setNames(namesOf(next.church)); setPassword(''); setNewPassword('');
+      }))}>
+        <h2 style={h2}>{t.account}</h2>
+        <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
+        <NewPassword label={`${t.newPassword} (${t.optional})`} note={`${t.passwordHint} ${t.newPasswordHint}`} value={newPassword} onChange={setNewPassword} isDark={isDark} />
+        <Input label={t.currentPassword} value={password} onChange={setPassword} isDark={isDark} required type="password" autoComplete="current-password" maxLength={128} />
+        <Submit {...account} label={account.busy ? t.saving : t.saveAccount} />
+        <Saved show={account.done} label={t.saved} />
+        <p style={hint}>{t.usageNotice}</p>
+      </Form>
+      <Form onSubmit={() => remove.run(guarded(async () => { await api.deleteChurch(token, deletePassword); onSession(null); }))}>
+        <h2 style={h2}>{t.deleteTitle}</h2>
+        <p style={hint}>{t.deleteSub}</p>
+        <Input label={t.currentPassword} value={deletePassword} onChange={setDeletePassword} isDark={isDark} required type="password" autoComplete="off" maxLength={128} />
+        <Submit {...remove} label={t.deleteBtn} danger />
+      </Form>
+    </>
+  );
+};
+const namesOf = (c: Church): LoginNames => ({ email: c.email ?? '', phone: c.phone ?? '', username: c.username ?? '' });
+const Saved: React.FC<{ show?: boolean; label: string }> = ({ show, label }) =>
+  <div role="status" style={{ display: show ? 'flex' : 'none', alignItems: 'center', gap: 8, fontSize: 13.5 }}>{show && <><I.Check color="#10b981" /> {label}</>}</div>;
+
+const NameFields: React.FC<{ names: LoginNames; setNames: (n: LoginNames) => void; uiLang: UiLang; isDark: boolean }> = ({ names, setNames, uiLang, isDark }) => {
+  const t = CHURCH_T[uiLang];
+  const bind = (key: keyof LoginNames) => ({ value: names[key], onChange: (v: string) => setNames({ ...names, [key]: v }), isDark });
+  return (
+    <>
+      <p style={hint}>{t.contactHint}</p>
+      <Input label={t.email} {...bind('email')} type="email" autoComplete="email" maxLength={254} required={!names.phone.trim()} />
+      <Input label={t.phone} {...bind('phone')} type="tel" autoComplete="tel" maxLength={30} placeholder="+251 911 234567" required={!names.email.trim()} />
+      <Input label={`${t.username} (${t.optional})`} {...bind('username')} autoComplete="off" autoCapitalize="none" maxLength={30} />
+    </>
+  );
+};
+
+const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfile; setProfile: (p: ChurchProfile) => void }> = ({ profile, setProfile, uiLang, isDark, languages, capacity }) => {
+  const t = CHURCH_T[uiLang];
+  const id = useId();
+  const countryList = useMemo(() => countries(uiLang), [uiLang]);
+  const set = (patch: Partial<ChurchProfile>) => setProfile({ ...profile, ...patch });
+  type TextKey = 'churchName' | 'churchNameEn' | 'archbishop' | 'archbishopEn' | 'patriarch' | 'patriarchEn' | 'city' | 'diocese';
+  const bind = (key: TextKey) => ({ value: profile[key] ?? '', onChange: (v: string) => set({ [key]: v }), isDark });
+  const sel = { ...select(isDark), width: '100%', height: 42 };
+  const selLabel: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 };
+  const optional = (label: string) => `${label} (${t.optional})`;
+
+  const picked = profile.languages;
+  const move = (i: number, by: number) => {
+    const next = [...picked];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    set({ languages: next });
+  };
+  const nameOf = (slot: LangSlot) => langName(uiLang, languages.find(l => l.slot === slot)?.name ?? slot);
+  const rest = languages.filter(l => !picked.includes(l.slot));
+
+  return (
+    <>
+      <h2 style={{ ...h2, marginTop: 6 }}>{t.church}</h2>
+      <Input label={t.churchName} {...bind('churchName')} required autoComplete="off" />
+      <Input label={optional(t.churchNameEn)} note={t.enHint} {...bind('churchNameEn')} autoComplete="off" />
+      <div>
+        <label htmlFor={`${id}-country`} style={selLabel}>{t.country} *</label>
+        <select id={`${id}-country`} required value={profile.country} onChange={e => set({ country: e.target.value })} style={sel}>
+          <option value="" disabled>{t.choose}</option>
+          {countryList.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+        </select>
+      </div>
+      <Input label={t.city} {...bind('city')} required />
+      <Input label={optional(t.diocese)} note={t.dioceseHint} {...bind('diocese')} list={`${id}-dioceses`} autoComplete="off" />
+      <datalist id={`${id}-dioceses`}>{dioceses(profile.country).map(d => <option key={d} value={d} />)}</datalist>
+
+      <h2 style={{ ...h2, marginTop: 6 }}>{t.slides}</h2>
+      <Input label={optional(t.archbishop)} {...bind('archbishop')} autoComplete="off" />
+      <Input label={optional(t.archbishopEn)} {...bind('archbishopEn')} autoComplete="off" />
+      <div>
+        <label htmlFor={`${id}-prayer`} style={selLabel}>{t.prayerCountry}</label>
+        <select id={`${id}-prayer`} value={profile.prayerCountry} onChange={e => set({ prayerCountry: e.target.value as Country })} style={sel}>
+          {COUNTRIES.map(c => <option key={c} value={c}>{T[uiLang].countryNames[c]}</option>)}
+        </select>
+      </div>
+      <Input label={optional(t.patriarch)} note={t.patriarchHint} {...bind('patriarch')} autoComplete="off" />
+      <Input label={optional(t.patriarchEn)} {...bind('patriarchEn')} autoComplete="off" />
+
+      <div role="group" aria-labelledby={`${id}-langs`}>
+        <span id={`${id}-langs`} style={selLabel}>{t.languages}</span>
+        <p style={{ ...hint, marginBottom: 10 }}>{t.languagesHint(capacity)}</p>
+        <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {picked.map((slot, i) => (
+            <li key={slot} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 6px 5px 12px', border: '1px solid var(--border2)', borderRadius: 8 }}>
+              <span style={{ flex: 1, fontSize: 14 }}>{i + 1}. {nameOf(slot)}</span>
+              <button type="button" className="outline-btn" style={{ ...small, opacity: i === 0 ? 0.35 : 1 }} disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${t.up}: ${nameOf(slot)}`} title={t.up}>↑</button>
+              <button type="button" className="outline-btn" style={{ ...small, opacity: i === picked.length - 1 ? 0.35 : 1 }} disabled={i === picked.length - 1} onClick={() => move(i, 1)} aria-label={`${t.down}: ${nameOf(slot)}`} title={t.down}>↓</button>
+              <button type="button" className="outline-btn" style={small} onClick={() => set({ languages: picked.filter(s => s !== slot) })} aria-label={`${t.remove}: ${nameOf(slot)}`} title={t.remove}><I.Close size={15} /></button>
+            </li>
+          ))}
+        </ol>
+        {picked.length < capacity && rest.length > 0 && (
+          <select aria-label={t.addLanguage} value="" onChange={e => set({ languages: [...picked, e.target.value as LangSlot] })} style={{ ...sel, marginTop: picked.length ? 8 : 0 }}>
+            <option value="" disabled>{t.addLanguage}</option>
+            {rest.map(l => <option key={l.slot} value={l.slot}>{langName(uiLang, l.name)}</option>)}
+          </select>
+        )}
+      </div>
+    </>
+  );
+};

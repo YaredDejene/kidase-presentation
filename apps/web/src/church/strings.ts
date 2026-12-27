@@ -1,0 +1,85 @@
+import type { UiLang } from '../i18n';
+
+const en = {
+  back: 'Back to viewer', title: 'Church profile',
+  intro: 'Sign in to show your own church names and languages on the slides.',
+  signIn: 'Sign in', signUp: 'Create profile', signOut: 'Sign out', newHere: 'New here? Create a church profile', haveOne: 'Already have a profile? Sign in',
+  login: 'Email, phone or username', password: 'Password', newPassword: 'New password', currentPassword: 'Current password', passwordHint: 'At least 8 characters.',
+  forgot: 'Forgot password?', forgotTitle: 'Reset your password', forgotSub: 'Enter the email of your profile and we will send you a link.', sendLink: 'Send link',
+  linkSent: 'If a profile uses that email, a link is on its way. It works for 1 hour.', forgotPhone: 'Signed up with a phone number only? Contact the Kidase administrator for a reset link.',
+  resetTitle: 'Choose a new password', savePassword: 'Save password',
+  church: 'Church', churchName: 'Church name (Amharic)', churchNameEn: 'Church name (English)', enHint: 'Used on slides in English and other languages.',
+  country: 'Country where the church is', choose: 'Choose…', city: 'City or town', diocese: 'Diocese', dioceseHint: 'Pick a suggestion or type your own.',
+  slides: 'On the slides', archbishop: 'Archbishop (Amharic)', archbishopEn: 'Archbishop (English)',
+  prayerCountry: 'Country named in the prayers', patriarch: 'Patriarch (Amharic)', patriarchEn: 'Patriarch (English)', patriarchHint: 'Leave empty to use the name that comes with the country above.',
+  languages: 'Languages and their order', languagesHint: (n: number) => `Pick up to ${n}. The first one is shown at the top. With none picked, the usual selection is used.`, up: 'Move up', down: 'Move down', remove: 'Remove', addLanguage: 'Add a language…',
+  account: 'Login', email: 'Email', phone: 'Phone, with country code', username: 'Username', optional: 'optional',
+  contactHint: 'Enter an email, a phone number or both. A forgotten password can only be reset by email.',
+  usageNotice: 'We record which days and for how many minutes your church uses the app while signed in.',
+  save: 'Save', saved: 'Saved', saving: 'Saving…', saveAccount: 'Save login', newPasswordHint: 'Leave empty to keep the current one. A new one signs out your other devices.',
+  deleteTitle: 'Delete profile', deleteSub: 'Removes the profile, the login and the recorded usage. This cannot be undone.', deleteBtn: 'Delete profile',
+  errors: {
+    offline: 'No connection to the server. Try again.', failed: 'Something went wrong. Check the fields and try again.', too_many: 'Too many attempts. Wait a while and try again.',
+    bad_credentials: 'Wrong login or password.', wrong_password: 'The current password is wrong.', disabled: 'This profile is disabled. Contact the Kidase administrator.', unauthorized: 'You have been signed out. Sign in again.',
+    contact_required: 'Enter an email or a phone number.', invalid_email: 'That email is not valid.', invalid_phone: 'Write the phone number with its country code, for example +251 911 234567.', invalid_username: 'A username is 3 to 30 letters a to z, digits, dots or dashes, starting with a letter.',
+    email_taken: 'Another profile uses that email.', phone_taken: 'Another profile uses that phone number.', username_taken: 'That username is taken.',
+    invalid_link: 'This link has expired or was already used. Ask for a new one.', email_unavailable: 'Reset by email is not available right now. Contact the Kidase administrator.',
+  } as Record<string, string>,
+};
+export type ChurchStrings = typeof en;
+
+const am: ChurchStrings = {
+  back: 'ወደ ስላይዶች ተመለስ', title: 'የቤተ ክርስቲያን መገለጫ',
+  intro: 'የቤተ ክርስቲያንዎን ስሞችና ቋንቋዎች በስላይዶቹ ላይ ለማሳየት ይግቡ።',
+  signIn: 'ግባ', signUp: 'መገለጫ ፍጠር', signOut: 'ውጣ', newHere: 'አዲስ ነዎት? የቤተ ክርስቲያን መገለጫ ይፍጠሩ', haveOne: 'መገለጫ አለዎት? ይግቡ',
+  login: 'ኢሜይል፣ ስልክ ወይም የተጠቃሚ ስም', password: 'የይለፍ ቃል', newPassword: 'አዲስ የይለፍ ቃል', currentPassword: 'የአሁኑ የይለፍ ቃል', passwordHint: 'ቢያንስ 8 ፊደላት።',
+  forgot: 'የይለፍ ቃል ረሱ?', forgotTitle: 'የይለፍ ቃልዎን ይቀይሩ', forgotSub: 'የመገለጫዎን ኢሜይል ያስገቡ፤ አገናኝ እንልክልዎታለን።', sendLink: 'አገናኝ ላክ',
+  linkSent: 'በዚህ ኢሜይል የተመዘገበ መገለጫ ካለ አገናኙ ተልኳል። ለ1 ሰዓት ይሠራል።', forgotPhone: 'በስልክ ቁጥር ብቻ ተመዝግበዋል? ለአዲስ አገናኝ የቅዳሴ አስተዳዳሪን ያነጋግሩ።',
+  resetTitle: 'አዲስ የይለፍ ቃል ይምረጡ', savePassword: 'የይለፍ ቃል አስቀምጥ',
+  church: 'ቤተ ክርስቲያን', churchName: 'የቤተ ክርስቲያኑ ስም (በአማርኛ)', churchNameEn: 'የቤተ ክርስቲያኑ ስም (በእንግሊዝኛ)', enHint: 'በእንግሊዝኛና በሌሎች ቋንቋዎች ስላይዶች ላይ ይታያል።',
+  country: 'ቤተ ክርስቲያኑ ያለበት ሀገር', choose: 'ይምረጡ…', city: 'ከተማ', diocese: 'ሀገረ ስብከት', dioceseHint: 'ከዝርዝሩ ይምረጡ ወይም ይጻፉ።',
+  slides: 'በስላይዶቹ ላይ', archbishop: 'ሊቀ ጳጳስ (በአማርኛ)', archbishopEn: 'ሊቀ ጳጳስ (በእንግሊዝኛ)',
+  prayerCountry: 'በጸሎቱ የሚጠራው ሀገር', patriarch: 'ፓትርያርክ (በአማርኛ)', patriarchEn: 'ፓትርያርክ (በእንግሊዝኛ)', patriarchHint: 'ከላይ ካለው ሀገር ጋር የሚመጣውን ስም ለመጠቀም ባዶ ይተዉት።',
+  languages: 'ቋንቋዎችና ቅደም ተከተላቸው', languagesHint: n => `እስከ ${n} ይምረጡ። የመጀመሪያው ከላይ ይታያል። ካልመረጡ የተለመደው ምርጫ ይታያል።`, up: 'ወደ ላይ', down: 'ወደ ታች', remove: 'አስወግድ', addLanguage: 'ቋንቋ ጨምር…',
+  account: 'መግቢያ', email: 'ኢሜይል', phone: 'ስልክ፣ ከሀገር ኮድ ጋር', username: 'የተጠቃሚ ስም', optional: 'አማራጭ',
+  contactHint: 'ኢሜይል፣ ስልክ ቁጥር ወይም ሁለቱንም ያስገቡ። የተረሳ የይለፍ ቃል የሚቀየረው በኢሜይል ብቻ ነው።',
+  usageNotice: 'ገብተው ሳሉ ቤተ ክርስቲያንዎ መተግበሪያውን የተጠቀመባቸውን ቀናትና ደቂቃዎች እንመዘግባለን።',
+  save: 'አስቀምጥ', saved: 'ተቀምጧል', saving: 'በማስቀመጥ ላይ…', saveAccount: 'መግቢያውን አስቀምጥ', newPasswordHint: 'የአሁኑን ለማቆየት ባዶ ይተዉት። አዲስ ካስገቡ ሌሎች መሣሪያዎችዎ ይወጣሉ።',
+  deleteTitle: 'መገለጫውን ሰርዝ', deleteSub: 'መገለጫውን፣ መግቢያውንና የተመዘገበውን አጠቃቀም ያጠፋል። መመለስ አይቻልም።', deleteBtn: 'መገለጫውን ሰርዝ',
+  errors: {
+    offline: 'ከአገልጋዩ ጋር ግንኙነት የለም። እንደገና ይሞክሩ።', failed: 'ችግር ተፈጥሯል። መስኮቹን ያረጋግጡና እንደገና ይሞክሩ።', too_many: 'ብዙ ሙከራዎች ተደርገዋል። ጥቂት ቆይተው ይሞክሩ።',
+    bad_credentials: 'መግቢያው ወይም የይለፍ ቃሉ ትክክል አይደለም።', wrong_password: 'የአሁኑ የይለፍ ቃል ትክክል አይደለም።', disabled: 'ይህ መገለጫ ታግዷል። የቅዳሴ አስተዳዳሪን ያነጋግሩ።', unauthorized: 'ከመገለጫዎ ወጥተዋል። እንደገና ይግቡ።',
+    contact_required: 'ኢሜይል ወይም ስልክ ቁጥር ያስገቡ።', invalid_email: 'ኢሜይሉ ትክክል አይደለም።', invalid_phone: 'ስልክ ቁጥሩን ከሀገር ኮድ ጋር ይጻፉ፤ ለምሳሌ +251 911 234567።', invalid_username: 'የተጠቃሚ ስም በላቲን ፊደል የሚጀምር ከ3 እስከ 30 ፊደላት፣ ቁጥሮች፣ ነጥቦች ወይም ሰረዞች ነው።',
+    email_taken: 'ይህን ኢሜይል ሌላ መገለጫ ይጠቀምበታል።', phone_taken: 'ይህን ስልክ ቁጥር ሌላ መገለጫ ይጠቀምበታል።', username_taken: 'ይህ የተጠቃሚ ስም ተይዟል።',
+    invalid_link: 'ይህ አገናኝ ጊዜው አልፏል ወይም ጥቅም ላይ ውሏል። አዲስ ይጠይቁ።', email_unavailable: 'በኢሜይል መቀየር አሁን አይቻልም። የቅዳሴ አስተዳዳሪን ያነጋግሩ።',
+  },
+};
+
+const ti: ChurchStrings = {
+  back: 'ናብ ስላይዳት ተመለስ', title: 'መግለጺ ቤተ ክርስቲያን',
+  intro: 'ኣስማትን ቋንቋታትን ቤተ ክርስቲያንኩም ኣብ ስላይዳት ንምርኣይ እተዉ።',
+  signIn: 'እቶ', signUp: 'መግለጺ ፍጠር', signOut: 'ውጻእ', newHere: 'ሓድሽ ዲኹም? መግለጺ ቤተ ክርስቲያን ፍጠሩ', haveOne: 'መግለጺ ኣለኩም? እተዉ',
+  login: 'ኢመይል፣ ስልኪ ወይ ስም ተጠቃሚ', password: 'ቃል ምስጢር', newPassword: 'ሓድሽ ቃል ምስጢር', currentPassword: 'ናይ ሕጂ ቃል ምስጢር', passwordHint: 'እንተወሓደ 8 ፊደላት።',
+  forgot: 'ቃል ምስጢር ረሲዕኩም?', forgotTitle: 'ቃል ምስጢርኩም ቀይሩ', forgotSub: 'ኢመይል መግለጺኹም ኣእትዉ፤ ሊንክ ክንሰደልኩም ኢና።', sendLink: 'ሊንክ ስደድ',
+  linkSent: 'በዚ ኢመይል ዝተመዝገበ መግለጺ እንተሎ ሊንክ ተላኢኹ ኣሎ። ን1 ሰዓት ይሰርሕ።', forgotPhone: 'ብቑጽሪ ስልኪ ጥራይ ዲኹም ተመዝጊብኩም? ንሓድሽ ሊንክ ንኣመሓዳሪ ቅዳሴ ተወከሱ።',
+  resetTitle: 'ሓድሽ ቃል ምስጢር ምረጹ', savePassword: 'ቃል ምስጢር ኣቐምጥ',
+  church: 'ቤተ ክርስቲያን', churchName: 'ስም ቤተ ክርስቲያን (ብኣምሓርኛ)', churchNameEn: 'ስም ቤተ ክርስቲያን (ብእንግሊዝኛ)', enHint: 'ኣብ ስላይዳት እንግሊዝኛን ካልኦት ቋንቋታትን ይርአ።',
+  country: 'ቤተ ክርስቲያን ዘለዋ ሃገር', choose: 'ምረጹ…', city: 'ከተማ', diocese: 'ሃገረ ስብከት', dioceseHint: 'ካብቲ ዝርዝር ምረጹ ወይ ጽሓፉ።',
+  slides: 'ኣብ ስላይዳት', archbishop: 'ሊቀ ጳጳስ (ብኣምሓርኛ)', archbishopEn: 'ሊቀ ጳጳስ (ብእንግሊዝኛ)',
+  prayerCountry: 'ኣብ ጸሎት ዝጥቀስ ሃገር', patriarch: 'ፓትርያርክ (ብኣምሓርኛ)', patriarchEn: 'ፓትርያርክ (ብእንግሊዝኛ)', patriarchHint: 'ነቲ ምስ ላዕላይ ሃገር ዝመጽእ ስም ንምጥቃም ባዶ ግደፍዎ።',
+  languages: 'ቋንቋታትን ቅደም ተኸተሎምን', languagesHint: n => `ክሳብ ${n} ምረጹ። እቲ ቀዳማይ ኣብ ላዕሊ ይርአ። እንተዘይመሪጽኩም እቲ ልሙድ ምርጫ ይርአ።`, up: 'ንላዕሊ', down: 'ንታሕቲ', remove: 'ኣወግድ', addLanguage: 'ቋንቋ ወስኽ…',
+  account: 'መእተዊ', email: 'ኢመይል', phone: 'ስልኪ፣ ምስ ኮድ ሃገር', username: 'ስም ተጠቃሚ', optional: 'ኣማራጺ',
+  contactHint: 'ኢመይል፣ ቁጽሪ ስልኪ ወይ ክልቲኡ ኣእትዉ። ዝተረስዐ ቃል ምስጢር ብኢመይል ጥራይ ይቕየር።',
+  usageNotice: 'ኣቲኹም ከለኹም ቤተ ክርስቲያንኩም ነዚ መተግበሪ ዝተጠቐመትሉ መዓልትታትን ደቓይቕን ንምዝግብ።',
+  save: 'ኣቐምጥ', saved: 'ተቐሚጡ', saving: 'ይቕመጥ ኣሎ…', saveAccount: 'መእተዊ ኣቐምጥ', newPasswordHint: 'ነቲ ናይ ሕጂ ንምዕቃብ ባዶ ግደፍዎ። ሓድሽ እንተኣእቲኹም ካልኦት መሳርሒታትኩም ይወጹ።',
+  deleteTitle: 'መግለጺ ሰርዝ', deleteSub: 'ነቲ መግለጺ፣ መእተውን ዝተመዝገበ ኣጠቓቕማን የጥፍእ። ክምለስ ኣይክእልን።', deleteBtn: 'መግለጺ ሰርዝ',
+  errors: {
+    offline: 'ምስ ኣገልጋሊ ርክብ የለን። መሊስኩም ፈትኑ።', failed: 'ጸገም ኣጋጢሙ። ነቲ ዝመላእኩምዎ ኣረጋጊጽኩም መሊስኩም ፈትኑ።', too_many: 'ብዙሕ ፈተነታት ተገይሩ። ቁሩብ ጸኒሕኩም ፈትኑ።',
+    bad_credentials: 'መእተዊ ወይ ቃል ምስጢር ጌጋ እዩ።', wrong_password: 'ናይ ሕጂ ቃል ምስጢር ጌጋ እዩ።', disabled: 'እዚ መግለጺ ተዓጊቱ ኣሎ። ንኣመሓዳሪ ቅዳሴ ተወከሱ።', unauthorized: 'ካብ መግለጺኹም ወጺእኩም ኣለኹም። መሊስኩም እተዉ።',
+    contact_required: 'ኢመይል ወይ ቁጽሪ ስልኪ ኣእትዉ።', invalid_email: 'እቲ ኢመይል ቅኑዕ ኣይኮነን።', invalid_phone: 'ቁጽሪ ስልኪ ምስ ኮድ ሃገር ጽሓፉ፤ ንኣብነት +291 1 234567።', invalid_username: 'ስም ተጠቃሚ ብላቲን ፊደል ዝጅምር ካብ 3 ክሳብ 30 ፊደላት፣ ቁጽርታት፣ ነጥብታት ወይ ሰረዛት እዩ።',
+    email_taken: 'ነዚ ኢመይል ካልእ መግለጺ ይጥቀመሉ ኣሎ።', phone_taken: 'ነዚ ቁጽሪ ስልኪ ካልእ መግለጺ ይጥቀመሉ ኣሎ።', username_taken: 'እዚ ስም ተጠቃሚ ተታሒዙ ኣሎ።',
+    invalid_link: 'እዚ ሊንክ ግዜኡ ሓሊፉ ወይ ተጠቒምኩምሉ ኣለኹም። ሓድሽ ሕተቱ።', email_unavailable: 'ብኢመይል ምቕያር ሕጂ ኣይከኣልን። ንኣመሓዳሪ ቅዳሴ ተወከሱ።',
+  },
+};
+
+export const CHURCH_T: Record<UiLang, ChurchStrings> = { en, am, ti };

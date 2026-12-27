@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { field, ThemeName } from '../theme';
 import * as I from '../icons';
 import { adminLogin, downloadBackup, restoreBackup, fetchLineOverlaps, LineOverlap, RestoreResult } from '../admin/adminApi';
+import { AdminChurches } from './AdminChurches';
 
 interface Props {
   token: string | null;
@@ -58,6 +59,7 @@ const Authed: React.FC<{ token: string; onSignOut: () => void; onBack: () => voi
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'backing' | 'restoring' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
+  const [tab, setTab] = useState<'data' | 'churches'>('data');
 
   const doBackup = async () => {
     setStatus('backing'); setMessage('');
@@ -96,13 +98,15 @@ const Authed: React.FC<{ token: string; onSignOut: () => void; onBack: () => voi
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <aside style={{ width: 230, flexShrink: 0, borderRight: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', padding: '18px 14px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--muted)', padding: '6px 10px 16px' }}>Admin</div>
-          <button style={{ display: 'flex', alignItems: 'center', gap: 11, height: 40, padding: '0 12px', borderRadius: 9, border: 'none', background: 'var(--elevated)', color: 'var(--text)', fontSize: 13.5, fontWeight: 500, textAlign: 'left', width: '100%', cursor: 'default' }}><I.Database /> Data &amp; backup</button>
+          <button onClick={() => setTab('data')} aria-current={tab === 'data' ? 'page' : undefined} style={tabBtn(tab === 'data')}><I.Database /> Data &amp; backup</button>
+          <button onClick={() => setTab('churches')} aria-current={tab === 'churches' ? 'page' : undefined} style={tabBtn(tab === 'churches')}><I.Users /> Churches</button>
           <div style={{ flex: 1 }} />
           <button onClick={onSignOut} style={{ width: '100%', height: 36, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><I.LogOut /> Sign out</button>
         </aside>
 
         <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
           <div style={{ maxWidth: 620, margin: '0 auto', padding: '34px 34px 90px' }}>
+            {tab === 'churches' ? <AdminChurches token={token} onSignOut={onSignOut} /> : (<>
             <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Data &amp; backup</h1>
             <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Download a full backup of the dataset or restore it from a <code>.kidase</code> file. Restoring replaces all data.</p>
 
@@ -125,6 +129,7 @@ const Authed: React.FC<{ token: string; onSignOut: () => void; onBack: () => voi
             </section>
 
             <LineOverlaps token={token} onSignOut={onSignOut} isDark={isDark} />
+            </>)}
           </div>
         </main>
       </div>
@@ -133,6 +138,7 @@ const Authed: React.FC<{ token: string; onSignOut: () => void; onBack: () => voi
 };
 
 const lbl: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text2)', marginBottom: 7 };
+const tabBtn = (on: boolean): React.CSSProperties => ({ display: 'flex', alignItems: 'center', gap: 11, height: 40, padding: '0 12px', marginBottom: 4, borderRadius: 9, border: 'none', background: on ? 'var(--elevated)' : 'transparent', color: 'var(--text)', fontSize: 13.5, fontWeight: 500, textAlign: 'left', width: '100%', cursor: on ? 'default' : 'pointer' });
 const dataBtn: React.CSSProperties = { flex: 1, height: 42, borderRadius: 9, border: '1px solid var(--border2)', background: 'transparent', color: 'var(--text)', fontSize: 13.5, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
 const errorBox: React.CSSProperties = { marginTop: 16, padding: '12px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#ff8a80', fontSize: 13 };
 

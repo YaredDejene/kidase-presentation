@@ -69,3 +69,6 @@ export const Refresh: React.FC<IconProps> = ({ size = 16, stroke = 1.8, color = 
 export const More: React.FC<IconProps> = ({ size = 18, stroke = 2, color = 'currentColor' }) => (
   <svg {...base(size, stroke, color)}><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>
 );
+export const Church: React.FC<IconProps> = ({ size = 17, stroke = 1.8, color = 'currentColor' }) => (
+  <svg {...base(size, stroke, color)}><path d="M12 2v6M10 4h4M5 21V13l7-5 7 5v8zM10 21v-5h4v5" /></svg>
+);
