@@ -1,4 +1,5 @@
-import type { LangText } from './entities/Presentation';
+import { LANG_SLOTS, type LangText } from './entities/Presentation';
+import type { Variable } from './entities/Variable';
 
 /** Public viewer countries; each swaps the patriarch and country placeholders. */
 export type Country = 'et' | 'er' | 'both';
@@ -46,3 +47,20 @@ export const COUNTRY_VARIABLES: Record<Country, Record<'@PATRIARCH_NAME' | '@COU
 export const BLANK_FOR_COUNTRY = ['@CHURCH_NAME', '@ARCHBISHOP_NAME'];
 /** Shown in their place, so the gap is visible and the reader fills it in. */
 export const BLANK_VALUE = '_____';
+
+/** Country-specific copies of the placeholder variables, parish ones blanked; the stored values stay untouched. */
+export function applyCountry(variables: Variable[], country: Country): Variable[] {
+  const values = COUNTRY_VARIABLES[country];
+  return variables.map(v => {
+    const langValues = values[v.name as keyof typeof values];
+    if (langValues) {
+      const fields = Object.fromEntries(LANG_SLOTS.map(slot => [`value${slot}`, langValues[slot] ?? '']));
+      return { ...v, ...fields, value: langValues.Lang2 ?? langValues.Lang1 ?? '' };
+    }
+    if (BLANK_FOR_COUNTRY.includes(v.name)) {
+      const fields = Object.fromEntries(LANG_SLOTS.map(slot => [`value${slot}`, BLANK_VALUE]));
+      return { ...v, ...fields, value: BLANK_VALUE };
+    }
+    return v;
+  });
+}
