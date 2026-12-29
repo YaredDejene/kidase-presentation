@@ -47,6 +47,8 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
   const t = CHURCH_T[uiLang];
   const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'signin');
   const session = askSignIn ? null : stored;
+  // Just signed up: a confirmation first, since the profile form looks like the one just sent.
+  const [created, setCreated] = useState(false);
   // Edits that could not be saved because the session had ended, put back after signing in again.
   const [unsaved, setUnsaved] = useState<{ id: string; profile: ChurchProfile } | null>(null);
   useEffect(onOpen, []);
@@ -56,16 +58,24 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
       <main style={{ maxWidth: 620, margin: '0 auto', padding: '20px 16px 100px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
           <button className="outline-btn" onClick={onBack} style={outline}><I.ChevronLeft size={15} /> {t.back}</button>
-          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); onSession(null); }} style={outline}><I.LogOut /> {t.signOut}</button>}
+          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); setCreated(false); onSession(null); }} style={outline}><I.LogOut /> {t.signOut}</button>}
         </div>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : mode === 'signup' ? t.newHere : t.title}</h1>
         {mode === 'reset'
           ? <Reset {...shared} token={resetToken!} onDone={s => { onSession(s); setMode('signin'); }} setMode={setMode} />
-          : session ? <Profile key={session.church.id} {...shared} session={session} unsaved={unsaved?.id === session.church.id ? unsaved.profile : undefined}
+          : session && created ? (
+            <div role="status" style={{ ...card, alignItems: 'center', textAlign: 'center', padding: '36px 24px' }}>
+              <I.Check size={36} color="#10b981" />
+              <h2 style={{ ...h2, fontSize: 19 }}>{t.created}</h2>
+              <p style={{ ...hint, fontSize: 14 }}>{t.createdSub}</p>
+              <button className="accent-btn" autoFocus onClick={onBack} style={{ height: 44, padding: '0 28px', borderRadius: 9, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>{t.openSlides}</button>
+              <button style={linkBtn} onClick={() => setCreated(false)}>{t.editProfile}</button>
+            </div>
+          ) : session ? <Profile key={session.church.id} {...shared} session={session} unsaved={unsaved?.id === session.church.id ? unsaved.profile : undefined}
             onSaved={() => setUnsaved(null)} onEnded={profile => { setUnsaved({ id: session.church.id, profile }); onSessionEnded(); }} />
             : <>
               {sessionEnded && <p role="alert" style={{ margin: '16px 0 0', fontSize: 14, fontWeight: 500 }}>{t.errors.unauthorized}</p>}
-              {mode === 'signup' ? <SignUp {...shared} setMode={setMode} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} onAdmin={onAdmin} />}
+              {mode === 'signup' ? <SignUp {...shared} setMode={setMode} onSession={s => { setCreated(true); onSession(s); }} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} onAdmin={onAdmin} />}
             </>}
       </main>
     </div>
