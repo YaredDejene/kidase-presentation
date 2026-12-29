@@ -502,11 +502,13 @@ export const App: React.FC = () => {
   const themeItem: MenuItem = { label: isDark ? t.themeLight : t.themeDark, icon: isDark ? <I.Sun /> : <I.Moon />, run: () => setTheme(v => v === 'dark' ? 'light' : 'dark') };
   // One sign-in form for churches and the admin; Admin shows up once signed in as the admin.
   const adminItems: MenuItem[] = adminToken ? [{ label: t.admin, icon: <I.Users />, run: () => setScreen('admin') }] : [];
-  const churchItem: MenuItem = { label: church ? t.church : t.signIn, icon: <I.Church />, run: () => setScreen('church') };
+  // The person icon takes the accent colour while a church is signed in.
+  const accountBtn = (
+    <button className="ic" onClick={() => setScreen('church')} title={church ? t.church : t.signIn} aria-label={church ? t.church : t.signIn} style={{ ...(isMobile ? mobileBtn : iconBtn), ...(church && { color: 'var(--accent)' }) }}><I.Users size={18} /></button>
+  );
   // The manual has English and Amharic only.
   const manualItem: MenuItem = { label: t.manual, icon: <I.Help />, run: () => window.open(`/manual/${uiLang === 'am' ? 'am' : 'en'}/`, '_blank', 'noopener') };
   const desktopMoreItems: MenuItem[] = [
-    churchItem,
     { label: `${t.shortcuts} (?)`, icon: <I.Help />, run: () => setHelpOpen(true) },
     manualItem,
     themeItem,
@@ -525,7 +527,6 @@ export const App: React.FC = () => {
     </>
   );
   const moreItems: MenuItem[] = [
-    churchItem,
     { label: t.context, icon: <I.Info />, run: () => setInfoOpen(true) },
     { label: t.exportTip, icon: <I.Download />, run: () => setExportOpen(true) },
     manualItem,
@@ -562,12 +563,14 @@ export const App: React.FC = () => {
           </div>
           <div style={{ flex: 1 }} />
           {contextText}
+          {isMobile && accountBtn}
           {!isMobile && (
             <>
               <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 2px' }} />
               <button className="ic" onClick={() => setInfoOpen(true)} title={`${t.context} (I)`} style={iconBtn}><I.Info /></button>
               <button className="ic" onClick={() => setExportOpen(true)} title={t.exportTip} style={iconBtn}><I.Download /></button>
               <button className="ic" onClick={() => setConfigOpen(true)} title={t.settingsTip} style={iconBtn}><I.Gear /></button>
+              {accountBtn}
               <div style={{ position: 'relative' }}>
                 <button className="ic" onClick={() => setMoreOpen(v => !v)} title={t.more} style={iconBtn}><I.More /></button>
                 {moreMenu(desktopMoreItems, { top: '100%', right: 0, marginTop: 6 })}

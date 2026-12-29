@@ -1,7 +1,7 @@
 # Questions
 
 **Do I need an account?**
-:   No. If you want your church's name and languages on the slides, open **Sign in** in the **More** menu and create a church profile.
+:   No. If you want your church's name and languages on the slides, press the person icon (**Sign in**) at the top and create a church profile.
 
 **Do I need to install anything?**
 :   No. kidase.org runs in the browser on phones, tablets and computers.
