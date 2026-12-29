@@ -11,6 +11,9 @@ import * as I from '../icons';
 
 interface Props {
   session: ChurchSession | null;
+  /** Shows the sign-in form although a church is signed in, for an admin whose session ended. */
+  askSignIn: boolean;
+  onAdmin: (token: string) => void;
   /** Token of a password reset link the page was opened with. */
   resetToken: string | null;
   /** A new session after signing in, up or saving; null after signing out. */
@@ -38,9 +41,10 @@ const small: React.CSSProperties = { ...outline, width: 34, height: 34, padding:
 
 const EMPTY: ChurchProfile = { churchName: '', country: '', city: '', prayerCountry: 'et', languages: [] };
 
-export const ChurchPage: React.FC<Props> = ({ session, resetToken, onSession, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
+export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmin, resetToken, onSession, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
   const t = CHURCH_T[uiLang];
   const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'signin');
+  const session = askSignIn ? null : stored;
   // Edits that could not be saved because the session had ended, put back after signing in again.
   const [unsaved, setUnsaved] = useState<{ id: string; profile: ChurchProfile } | null>(null);
   useEffect(onOpen, []);
@@ -50,17 +54,17 @@ export const ChurchPage: React.FC<Props> = ({ session, resetToken, onSession, on
       <main style={{ maxWidth: 620, margin: '0 auto', padding: '20px 16px 100px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
           <button className="outline-btn" onClick={onBack} style={outline}><I.ChevronLeft size={15} /> {t.back}</button>
-          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => onSession(null)} style={outline}><I.LogOut /> {t.signOut}</button>}
+          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); onSession(null); }} style={outline}><I.LogOut /> {t.signOut}</button>}
         </div>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : t.title}</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : t.title}</h1>
         {mode === 'reset'
           ? <Reset {...shared} token={resetToken!} onDone={s => { onSession(s); setMode('signin'); }} setMode={setMode} />
           : session ? <Profile key={session.church.id} {...shared} session={session} unsaved={unsaved?.id === session.church.id ? unsaved.profile : undefined}
-            onEnded={profile => { setUnsaved({ id: session.church.id, profile }); onSessionEnded(); }} />
+            onSaved={() => setUnsaved(null)} onEnded={profile => { setUnsaved({ id: session.church.id, profile }); onSessionEnded(); }} />
             : <>
               <p style={{ ...hint, fontSize: 14 }}>{t.intro}</p>
               {sessionEnded && <p role="alert" style={{ margin: '16px 0 0', fontSize: 14, fontWeight: 500 }}>{t.errors.unauthorized}</p>}
-              {mode === 'signup' ? <SignUp {...shared} setMode={setMode} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} />}
+              {mode === 'signup' ? <SignUp {...shared} setMode={setMode} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} onAdmin={onAdmin} />}
             </>}
       </main>
     </div>
@@ -105,13 +109,16 @@ const Input: React.FC<InputProps> = ({ label, note, value, onChange, isDark, ...
 const NewPassword: React.FC<{ label: string; note: string; value: string; onChange: (v: string) => void; isDark: boolean; required?: boolean }> = p =>
   <Input {...p} type="password" autoComplete="new-password" minLength={8} maxLength={128} />;
 
-const SignIn: React.FC<WithMode> = ({ uiLang, isDark, onSession, setMode }) => {
+const SignIn: React.FC<WithMode & { onAdmin: (token: string) => void }> = ({ uiLang, isDark, onSession, onAdmin, setMode }) => {
   const t = CHURCH_T[uiLang];
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const { busy, error, run } = useAction(uiLang);
   return (
-    <Form onSubmit={() => run(async () => onSession(await api.signIn(login, password)))}>
+    <Form onSubmit={() => run(async () => {
+      const res = await api.signIn(login, password);
+      if ('admin' in res) onAdmin(res.admin); else onSession(res);
+    })}>
       <Input label={t.login} value={login} onChange={setLogin} isDark={isDark} required autoComplete="username" autoCapitalize="none" maxLength={254} />
       <Input label={t.password} value={password} onChange={setPassword} isDark={isDark} required type="password" autoComplete="current-password" maxLength={128} />
       <Submit busy={busy} error={error} label={t.signIn} />
@@ -210,7 +217,7 @@ function useDraft<V extends object>(saved: V, edited = saved): [V, (v: V) => voi
   return [draft, setDraft];
 }
 
-const Profile: React.FC<Shared & { session: ChurchSession; unsaved?: ChurchProfile; onEnded: (draft: ChurchProfile) => void }> = ({ session, onSession, unsaved, onEnded, ...shared }) => {
+const Profile: React.FC<Shared & { session: ChurchSession; unsaved?: ChurchProfile; onSaved: () => void; onEnded: (draft: ChurchProfile) => void }> = ({ session, onSession, unsaved, onSaved, onEnded, ...shared }) => {
   const { uiLang, isDark } = shared;
   const t = CHURCH_T[uiLang];
   const { church, token } = session;
@@ -226,7 +233,7 @@ const Profile: React.FC<Shared & { session: ChurchSession; unsaved?: ChurchProfi
     <>
       <Form onSubmit={() => save.run(guarded(async () => {
         const saved = await api.saveProfile(token, profile);
-        onSession({ token, church: saved }); setProfile(saved.profile);
+        onSession({ token, church: saved }); setProfile(saved.profile); onSaved();
       }))}>
         <ProfileFields profile={profile} setProfile={setProfile} {...shared} />
         <Submit busy={save.busy} error={save.error} label={save.busy ? t.saving : t.save} />

@@ -2,16 +2,18 @@ import { describe, it, expect } from 'vitest';
 import { RenderService } from '../../src/services/RenderService';
 import { COUNTRIES, fillChurchNames, type ChurchProfile } from '../../src';
 import type { TemplateDefinition } from '../../src/domain/entities/Template';
+import type { RuleDefinition } from '../../src/domain/entities/RuleDefinition';
 import { fakeRepositories } from './fakeRepos';
 
 const text = '@CHURCH_NAME, @ARCHBISHOP_NAME, @PATRIARCH_NAME, @COUNTRY_NAME';
 const block = { Lang1: text, Lang2: text, Lang4: text, Lang7: text };
 const variable = (name: string) => ({ id: name, presentationId: 'p1', name, value: 'stored', valueLang1: 'stored' });
-const service = () => new RenderService(fakeRepositories({
+const service = (rules: RuleDefinition[] = []) => new RenderService(fakeRepositories({
   templates: [{ id: 't1', name: 'Default', maxLangCount: 4, definitionJson: { languages: [] } as unknown as TemplateDefinition, createdAt: '' }],
   presentations: [{ id: 'p1', name: 'Kidase', type: 'Kidase', templateId: 't1', languageMap: { Lang1: "Ge'ez", Lang2: 'Amharic', Lang4: 'English', Lang7: 'Swedish' }, isPrimary: true, isActive: true, createdAt: '' }],
   slides: [{ id: 's1', presentationId: 'p1', slideOrder: 0, blocksJson: [block], titleJson: block, footerJson: { title: block, text: block }, isDisabled: false, isDynamic: false }],
   variables: ['@CHURCH_NAME', '@ARCHBISHOP_NAME', '@PATRIARCH_NAME', '@COUNTRY_NAME'].map(variable),
+  rules,
 }));
 const args = { presentationId: 'p1', date: '2026-06-25' };
 const profile: ChurchProfile = { churchName: 'ቅድስት ማርያም', churchNameEn: 'St Mary', archbishop: 'አባ ኤልያስ', country: 'SE', city: 'Stockholm', prayerCountry: 'et', languages: [] };
@@ -23,6 +25,15 @@ describe('fillChurchNames', () => {
       const kept = await service().render({ ...args, country, keepNames: true });
       expect(kept.slides[0].block.Lang1).toContain('@CHURCH_NAME');
       expect(fillChurchNames(kept.slides, country)).toEqual(server.slides);
+    }
+  });
+
+  it('leaves the names readable for display rules', async () => {
+    const ruleJson = JSON.stringify({ id: 'r', when: { 'vars.@PATRIARCH_NAME': { $eq: 'አባ ባስልዮስ' } }, then: { visible: false }, otherwise: { visible: true } });
+    const rules: RuleDefinition[] = [{ id: 'r', name: 'hide', scope: 'slide', presentationId: 'p1', slideId: 's1', ruleJson, isEnabled: true, createdAt: '' }];
+    for (const keepNames of [false, true]) {
+      expect((await service(rules).render({ ...args, country: 'er', keepNames })).slides).toHaveLength(0);
+      expect((await service(rules).render({ ...args, country: 'et', keepNames })).slides).toHaveLength(1);
     }
   });
 

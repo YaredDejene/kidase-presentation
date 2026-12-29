@@ -78,6 +78,24 @@ describe('church accounts', () => {
     expect((await call('GET', '/church/me')).statusCode).toBe(401);
   });
 
+  it('signs the admin in through the same form', async () => {
+    const { admin, church } = (await login(ADMIN.email, ADMIN.password)).json();
+    expect(church).toBeUndefined();
+    expect((await call('GET', '/admin/churches', undefined, admin)).statusCode).toBe(200);
+    expect((await login(ADMIN.email, 'wrong password')).statusCode).toBe(401);
+    // A church registered under the admin's email gets a church session, nothing more.
+    await signup({ email: ADMIN.email });
+    expect((await login(ADMIN.email)).json().admin).toBeUndefined();
+  });
+
+  it('does not call a session ended when the database fails', async () => {
+    const { token } = (await signup()).json();
+    const findOne = vi.spyOn(Object.getPrototypeOf(db.collection('churches')), 'findOne').mockRejectedValueOnce(new Error('no primary'));
+    expect((await call('GET', '/church/me', undefined, token)).statusCode).toBe(500);
+    findOne.mockRestore();
+    expect((await call('GET', '/church/me', undefined, token)).statusCode).toBe(200);
+  });
+
   it('updates the profile and drops fields it does not know', async () => {
     const { token } = (await signup()).json();
     const res = await call('PUT', '/church/profile', { ...profile, city: ' Uppsala ', disabled: true }, token);

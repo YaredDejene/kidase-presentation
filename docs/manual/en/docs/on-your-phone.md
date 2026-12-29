@@ -12,7 +12,7 @@ On a phone the buttons sit in a bar along the bottom of the screen:
 | ‹ *1 / 617* › | Moves one slide back or forward and shows where you are |
 | Gear | Opens the settings |
 | **Project** | Shows the slide on the whole screen |
-| ⋯ | **Liturgical context**, **Download**, **Dark theme** and **Admin** |
+| ⋯ | **Sign in**, **Liturgical context**, **Download** and **Dark theme** |
 
 On a computer the same buttons sit in the top right corner.
 

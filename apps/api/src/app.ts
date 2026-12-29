@@ -328,6 +328,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+  /** A token when these are the admin's credentials, otherwise null. */
+  const adminLogin = (email: string, password: string): string | null =>
+    safeEqual(email, adminEmail) && safeEqual(password, adminPassword) ? app.jwt.sign({ sub: email, role: 'admin' }, { expiresIn: '1h' }) : null;
+
   app.post<{ Body: { email?: string; password?: string } }>('/api/v1/admin/login', {
     // The only credential-guessing surface: a much tighter bucket than the public routes.
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
@@ -337,10 +341,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
   }, async (req, reply) => {
     const { email, password } = req.body ?? {};
-    if (!safeEqual(email ?? '', adminEmail) || !safeEqual(password ?? '', adminPassword)) {
-      return reply.code(401).send({ error: 'Invalid credentials' });
-    }
-    const token = app.jwt.sign({ sub: email, role: 'admin' }, { expiresIn: '1h' });
+    const token = adminLogin(email ?? '', password ?? '');
+    if (!token) return reply.code(401).send({ error: 'Invalid credentials' });
     return { token, tokenType: 'Bearer', expiresIn: 3600 };
   });
 
@@ -388,7 +390,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   await app.register(async scope => registerChurchRoutes(scope, {
-    db: opts.db, requireAdmin, siteUrl: opts.siteUrl ?? 'http://localhost:5174', sendEmail: opts.sendEmail,
+    db: opts.db, requireAdmin, adminLogin, siteUrl: opts.siteUrl ?? 'http://localhost:5174', sendEmail: opts.sendEmail,
   }));
 
   return app;

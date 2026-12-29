@@ -24,7 +24,8 @@ async function call<T>(method: string, path: string, body?: object, token?: stri
 }
 
 export const signUp = (body: LoginNames & { password: string; profile: ChurchProfile }) => call<ChurchSession>('POST', 'signup', body);
-export const signIn = (login: string, password: string) => call<ChurchSession>('POST', 'login', { login, password });
+/** A church session, or the admin's token: both sign in with the same form. */
+export const signIn = (login: string, password: string) => call<ChurchSession | { admin: string }>('POST', 'login', { login, password });
 export const fetchChurch = (token: string) => call<Church>('GET', 'me', undefined, token);
 export const saveProfile = (token: string, profile: ChurchProfile) => call<Church>('PUT', 'profile', profile, token);
 export const saveAccount = (token: string, body: LoginNames & { currentPassword: string; newPassword?: string }) => call<ChurchSession>('PUT', 'account', body, token);

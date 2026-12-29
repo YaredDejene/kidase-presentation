@@ -114,6 +114,8 @@ interface LoadedSet {
   slides: Slide[];
   template: Template | null;
   variables: Variable[];
+  /** The variables replaced in the text: without the names under `keepNames`, which rules can still read. */
+  textVariables: Variable[];
 }
 
 /**
@@ -210,7 +212,7 @@ export class RenderService {
     const slides: ResolvedSlide[] = displaySlides.map((slide, index) => {
       const isSec = isSecondarySlide(slide, secondarySlides);
       const owner = isSec && secondary ? secondary : primary;
-      const variables = owner.variables;
+      const variables = owner.textVariables;
 
       let template: Template | null;
       if (slide.templateOverrideId) {
@@ -284,8 +286,9 @@ export class RenderService {
       this.repos.template.getById(presentation.templateId),
       this.repos.variable.getByPresentationId(presentationId),
     ]);
-    const variables = keepNames ? stored.filter(v => !NAME_PLACEHOLDERS.includes(v.name)) : stored;
-    return { presentation, slides, template, variables: country ? applyCountry(variables, country) : variables };
+    const variables = country ? applyCountry(stored, country) : stored;
+    const textVariables = keepNames ? variables.filter(v => !NAME_PLACEHOLDERS.includes(v.name)) : variables;
+    return { presentation, slides, template, variables, textVariables };
   }
 
   private evaluateRules(

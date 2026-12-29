@@ -1,7 +1,7 @@
 # Questions
 
 **Do I need an account?**
-:   No. The **Admin** entry in the **More** menu belongs to the people who maintain the texts.
+:   No. If you want your church's name and languages on the slides, open **Sign in** in the **More** menu and create a church profile.
 
 **Do I need to install anything?**
 :   No. kidase.org runs in the browser on phones, tablets and computers.

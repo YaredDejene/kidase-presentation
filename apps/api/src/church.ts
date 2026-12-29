@@ -141,6 +141,8 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 export interface ChurchOptions {
   db: Db;
   requireAdmin: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+  /** The web app has one sign-in form, so the church login also accepts the admin. */
+  adminLogin: (email: string, password: string) => string | null;
   /** Where reset links lead, without a trailing slash. */
   siteUrl: string;
   /** Unset when no email service is configured. */
@@ -157,11 +159,10 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
 
   /** The signed-in church, or null after answering 401. */
   async function currentChurch(req: FastifyRequest, reply: FastifyReply): Promise<ChurchDoc | null> {
-    try {
-      const claims = await req.jwtVerify<{ sub: string; role: string; v: number }>();
-      const church = claims.role === 'church' ? await col.findOne({ _id: claims.sub }) : null;
-      if (church && !church.disabled && church.sessionVersion === claims.v) return church;
-    } catch { /* answered below */ }
+    // Only a bad token means signed out; a database error must stay a 500, or viewers would drop a valid session.
+    const claims = await req.jwtVerify<{ sub: string; role: string; v: number }>().catch(() => null);
+    const church = claims?.role === 'church' ? await col.findOne({ _id: claims.sub }) : null;
+    if (church && !church.disabled && church.sessionVersion === claims?.v) return church;
     fail(reply, 401, 'unauthorized');
     return null;
   }
@@ -188,10 +189,12 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
   app.post<{ Body: { login: string; password: string } }>('/api/v1/church/login', {
     bodyLimit, config: limited(10, '1 minute'),
     schema: {
-      tags: ['church'], summary: 'Sign in with an email, phone or username',
+      tags: ['church'], summary: 'Sign in with an email, phone or username; the admin gets { admin: token } instead of a church session',
       body: { type: 'object', required: ['login', 'password'], properties: { login: text(254), password: text(128) } },
     },
   }, async (req, reply) => {
+    const admin = opts.adminLogin(req.body.login.trim(), req.body.password);
+    if (admin) return { admin };
     const church = await col.findOne(loginFilter(req.body.login));
     const ok = await verifyPassword(req.body.password, church?.passwordHash ?? NO_ACCOUNT_HASH);
     if (!church || !ok) return fail(reply, 401, 'bad_credentials');

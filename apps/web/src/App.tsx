@@ -116,7 +116,7 @@ const SESSION: Session | null = (() => { const s = readJson<Session>(sessionStor
 
 /** The signed-in church as this browser last saw it. Its settings come after a share link and before the browser's own. */
 const CHURCH = loadSession();
-const START_LANGUAGES = CHURCH?.church.profile.languages.length ? CHURCH.church.profile.languages : PREFS.languages ?? [];
+const START_LANGUAGES = (CHURCH ? CHURCH.church.profile.languages : PREFS.languages) ?? [];
 /** Token of a password reset link, taken out of the address bar at once. */
 function takeResetToken(): string | null {
   const token = /^#reset=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
@@ -181,7 +181,7 @@ export const App: React.FC = () => {
   // Projection without the Fullscreen API (iPhone): the same overlay, inside the browser window.
   const [manualFullscreen, setManualFullscreen] = useState(false);
   const fullscreen = apiFullscreen || manualFullscreen;
-  const [screen, setScreen] = useState<'viewer' | 'admin' | 'church'>(RESET_TOKEN ? 'church' : 'viewer');
+  const [screen, setScreen] = useState<'viewer' | 'admin' | 'church' | 'signin'>(RESET_TOKEN ? 'church' : 'viewer');
   const [adminToken, setAdminToken] = useState<string | null>(() => { try { return localStorage.getItem('kidase_admin_token'); } catch { return null; } });
   const updateToken = useCallback((tk: string | null) => {
     setAdminToken(tk);
@@ -328,19 +328,26 @@ export const App: React.FC = () => {
     churchRef.current = next;
     storeSession(next);
     setChurch(next);
+    setScreen(s => (s === 'signin' ? 'church' : s));
     setSessionEnded(false);
     setResetToken(null);
     if (!next) return;
     const now = next.church.profile;
     const old = before?.id === next.church.id ? before.profile : undefined;
     if (now.prayerCountry !== old?.prayerCountry && !(keepLink && LINK.country)) setCountry(now.prayerCountry);
-    if (now.languages.join() !== (old?.languages ?? []).join() && !(keepLink && LINK.languages)) {
-      // An emptied list goes back to the presentation's own selection.
+    if (now.languages.join() !== old?.languages.join() && !(keepLink && LINK.languages)) {
+      // An empty list goes back to the presentation's own selection.
       setActiveSlots(payload ? (now.languages.length ? now.languages : defaultSlots(payload)).slice(0, capacity) : now.languages);
       if (!payload) setLangsParam(now.languages.join(',') || 'default');
     }
   };
-  const endSession = () => { updateChurch(null); setSessionEnded(true); };
+  const endSession = () => {
+    // Another tab may have stored a newer session, after a password change for example.
+    const stored = loadSession();
+    if (stored && stored.token !== churchRef.current?.token) { updateChurch(stored); return; }
+    updateChurch(null);
+    setSessionEnded(true);
+  };
   /** Picks up changes made on another device. Offline, the stored profile stays. */
   const refreshChurch = () => {
     const asked = churchRef.current;
@@ -493,8 +500,9 @@ export const App: React.FC = () => {
   );
   type MenuItem = { label: string; icon: React.ReactNode; run: () => void };
   const themeItem: MenuItem = { label: isDark ? t.themeLight : t.themeDark, icon: isDark ? <I.Sun /> : <I.Moon />, run: () => setTheme(v => v === 'dark' ? 'light' : 'dark') };
-  const adminItem: MenuItem = { label: t.admin, icon: <I.Users />, run: () => setScreen('admin') };
-  const churchItem: MenuItem = { label: t.church, icon: <I.Church />, run: () => setScreen('church') };
+  // One sign-in form for churches and the admin; Admin shows up once signed in as the admin.
+  const adminItems: MenuItem[] = adminToken ? [{ label: t.admin, icon: <I.Users />, run: () => setScreen('admin') }] : [];
+  const churchItem: MenuItem = { label: church ? t.church : t.signIn, icon: <I.Church />, run: () => setScreen('church') };
   // The manual has English and Amharic only.
   const manualItem: MenuItem = { label: t.manual, icon: <I.Help />, run: () => window.open(`/manual/${uiLang === 'am' ? 'am' : 'en'}/`, '_blank', 'noopener') };
   const desktopMoreItems: MenuItem[] = [
@@ -502,7 +510,7 @@ export const App: React.FC = () => {
     { label: `${t.shortcuts} (?)`, icon: <I.Help />, run: () => setHelpOpen(true) },
     manualItem,
     themeItem,
-    adminItem,
+    ...adminItems,
   ];
   const moreMenu = (items: MenuItem[], pos: React.CSSProperties) => moreOpen && (
     <>
@@ -522,7 +530,7 @@ export const App: React.FC = () => {
     { label: t.exportTip, icon: <I.Download />, run: () => setExportOpen(true) },
     manualItem,
     themeItem,
-    adminItem,
+    ...adminItems,
   ];
 
   return (
@@ -684,11 +692,13 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {screen === 'church' && (
-        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} resetToken={resetToken} sessionEnded={sessionEnded} onSession={updateChurch} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
+      {(screen === 'church' || screen === 'signin') && (
+        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} askSignIn={screen === 'signin'} onAdmin={tk => { updateToken(tk); setSessionEnded(false); setScreen('admin'); }} resetToken={resetToken} sessionEnded={sessionEnded} onSession={updateChurch} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
       )}
-      {screen === 'admin' && (
-        <Suspense fallback={null}><Admin token={adminToken} setToken={updateToken} onBack={() => setScreen('viewer')} theme={theme} toggleTheme={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} isDark={isDark} /></Suspense>
+      {screen === 'admin' && adminToken && (
+        <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
+          onSignOut={() => { updateToken(null); setScreen('viewer'); }}
+          onExpired={() => { updateToken(null); setSessionEnded(true); setScreen('signin'); }} /></Suspense>
       )}
     </div>
   );
