@@ -5,8 +5,8 @@
 Use the PDF in a church without reliable internet, or to print the service.
 
 1. Set the date, option and languages in [Settings](settings.md). The PDF holds what you see on screen.
-2. Click **Export / Download**, the downward arrow in the top right. On a phone, open **⋯** → **Download**.
-3. The **Export presentation** window offers **PDF**, *All slides · print-ready*. Click **Download**.
+2. Click **Download PDF**, the downward arrow in the top right. On a phone, open **⋯** → **Download PDF**.
+3. Click **Download** in the window that opens.
 
 On the projector computer, open the PDF full screen and move through it with the arrow keys. If you change the date or languages afterwards, download a new PDF.
 

@@ -172,6 +172,8 @@ export const App: React.FC = () => {
   const [slideIndex, setSlideIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Raised by the Retry button to load again. */
+  const [attempt, setAttempt] = useState(0);
 
   const [railOpen, setRailOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
   const [configOpen, setConfigOpen] = useState(false);
@@ -197,10 +199,12 @@ export const App: React.FC = () => {
   useEffect(() => { document.documentElement.lang = uiLang; }, [uiLang]);
 
   useEffect(() => {
+    if (attempt && selectedId) return; // the list is in already, only the slides failed
     fetchPresentations().then(list => {
       if (list.length) { setDefaultId(list[0].id); setSelectedId(prev => prev || list.find(p => p.id === wantedId.current)?.id || list[0].id); }
-    }).catch(e => setError(String(e.message ?? e)));
-  }, []);
+      else setLoading(false);
+    }).catch(e => { setError(String(e.message ?? e)); setLoading(false); });
+  }, [attempt]);
 
   // Read by the render effect without re-running it on every slide change.
   const slideIndexRef = useRef(0);
@@ -246,7 +250,7 @@ export const App: React.FC = () => {
       .catch(e => !cancelled && setError(String(e.message ?? e)))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [selectedId, gregDate, isMehella, country, readingsParam, line, langsParam]);
+  }, [selectedId, gregDate, isMehella, country, readingsParam, line, langsParam, attempt]);
 
   // A language picked after loading has no text in the payload yet: ask again with it included.
   useEffect(() => {
@@ -599,6 +603,7 @@ export const App: React.FC = () => {
                 <div style={{ width: 54, height: 54, borderRadius: 14, background: 'rgba(239,68,68,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}><I.Alert color="#ef4444" /></div>
                 <h3 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 6px', color: 'var(--text)' }}>{t.errTitle}</h3>
                 <p style={{ fontSize: 14, color: 'var(--text2)', margin: '0 0 18px' }}>{t.errSub}</p>
+                <button className="outline-btn" onClick={() => { setError(null); setLoading(true); setAttempt(n => n + 1); }} style={{ height: 38, padding: '0 18px', borderRadius: 8, border: '1px solid var(--border2)', background: 'transparent', color: 'var(--text)', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>{t.retry}</button>
               </div>
             )}
             {!loading && !error && current && definition && (

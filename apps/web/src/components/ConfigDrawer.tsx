@@ -83,8 +83,7 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
           {/* What is celebrated: the day, its reading choices and Mehella */}
           <Group label={p.t.groupService} first={p.sections.length === 0}>
             <div>
-              <h3 style={h3}>{p.t.serviceDate}</h3>
-              <p style={sub}>{p.t.dateSub}</p>
+              <h3 style={{ ...h3, marginBottom: 10 }}>{p.t.serviceDate}</h3>
               <DatePicker value={p.gregDate} onChange={p.onGreg} uiLang={p.uiLang} />
             </div>
 
