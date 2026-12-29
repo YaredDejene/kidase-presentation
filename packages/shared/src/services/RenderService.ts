@@ -17,7 +17,8 @@ import { RuleEntry, RuleContext } from '../engine/types';
 import { formatEthiopianDate } from '../domain/formatting';
 import { formatRefEn } from '../domain/bookNames';
 import { READING_FIELDS, buildTitleSlideInfo, type ReadingChoice, type TitleSlideInfo } from '../domain/titleSlide';
-import { BLANK_FOR_COUNTRY, BLANK_VALUE, COUNTRY_VARIABLES, type Country } from '../domain/country';
+import { applyCountry, type Country } from '../domain/country';
+import { NAME_PLACEHOLDERS } from '../domain/church';
 
 export { READING_FIELDS };
 
@@ -104,6 +105,8 @@ export interface RenderArgs {
   line?: string;
   /** Swaps the patriarch and country placeholders and blanks the parish ones (public viewer). */
   country?: Country;
+  /** Leaves the church, archbishop and patriarch placeholders in the text, for the viewer to fill (see fillChurchNames). */
+  keepNames?: boolean;
 }
 
 interface LoadedSet {
@@ -111,23 +114,8 @@ interface LoadedSet {
   slides: Slide[];
   template: Template | null;
   variables: Variable[];
-}
-
-/** Country-specific copies of the placeholder variables, parish ones blanked; the stored values stay untouched. */
-export function applyCountry(variables: Variable[], country: Country): Variable[] {
-  const values = COUNTRY_VARIABLES[country];
-  return variables.map(v => {
-    const langValues = values[v.name as keyof typeof values];
-    if (langValues) {
-      const fields = Object.fromEntries(LANG_SLOTS.map(slot => [`value${slot}`, langValues[slot] ?? '']));
-      return { ...v, ...fields, value: langValues.Lang2 ?? langValues.Lang1 ?? '' };
-    }
-    if (BLANK_FOR_COUNTRY.includes(v.name)) {
-      const fields = Object.fromEntries(LANG_SLOTS.map(slot => [`value${slot}`, BLANK_VALUE]));
-      return { ...v, ...fields, value: BLANK_VALUE };
-    }
-    return v;
-  });
+  /** The variables replaced in the text: without the names under `keepNames`, which rules can still read. */
+  textVariables: Variable[];
 }
 
 /**
@@ -140,7 +128,7 @@ export class RenderService {
   constructor(private readonly repos: Repositories) {}
 
   async render(args: RenderArgs): Promise<RenderResult> {
-    const primary = await this.loadSet(args.presentationId, args.country);
+    const primary = await this.loadSet(args.presentationId, args);
     if (!primary) {
       throw new Error(`Presentation ${args.presentationId} not found`);
     }
@@ -179,7 +167,7 @@ export class RenderService {
     if (kidaseType && kidaseType !== primary.presentation.name) {
       const secPres = await this.repos.presentation.getByName(kidaseType);
       if (secPres) {
-        secondary = await this.loadSet(secPres.id, args.country);
+        secondary = await this.loadSet(secPres.id, args);
       }
     }
 
@@ -224,7 +212,7 @@ export class RenderService {
     const slides: ResolvedSlide[] = displaySlides.map((slide, index) => {
       const isSec = isSecondarySlide(slide, secondarySlides);
       const owner = isSec && secondary ? secondary : primary;
-      const variables = owner.variables;
+      const variables = owner.textVariables;
 
       let template: Template | null;
       if (slide.templateOverrideId) {
@@ -290,15 +278,17 @@ export class RenderService {
     };
   }
 
-  private async loadSet(presentationId: string, country?: Country): Promise<LoadedSet | null> {
+  private async loadSet(presentationId: string, { country, keepNames }: Pick<RenderArgs, 'country' | 'keepNames'>): Promise<LoadedSet | null> {
     const presentation = await this.repos.presentation.getById(presentationId);
     if (!presentation) return null;
-    const [slides, template, variables] = await Promise.all([
+    const [slides, template, stored] = await Promise.all([
       this.repos.slide.getByPresentationId(presentationId),
       this.repos.template.getById(presentation.templateId),
       this.repos.variable.getByPresentationId(presentationId),
     ]);
-    return { presentation, slides, template, variables: country ? applyCountry(variables, country) : variables };
+    const variables = country ? applyCountry(stored, country) : stored;
+    const textVariables = keepNames ? variables.filter(v => !NAME_PLACEHOLDERS.includes(v.name)) : variables;
+    return { presentation, slides, template, variables, textVariables };
   }
 
   private evaluateRules(

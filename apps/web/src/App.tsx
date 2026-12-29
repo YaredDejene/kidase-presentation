@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LangSlot, Country } from '@kidase/shared';
-import { isVerseSlide, DEFAULT_LANG_COLORS } from '@kidase/shared';
+import { isVerseSlide, fillChurchNames, DEFAULT_LANG_COLORS } from '@kidase/shared';
 import { fetchPresentations, fetchRender, RenderPayload } from './api/client';
+import { ChurchError, fetchChurch, loadSession, ping, storeSession, type ChurchSession } from './church/churchApi';
 import { WebSlideRenderer } from './components/WebSlideRenderer';
 import { Stage } from './components/Stage';
 import { InfoPanel, readingLabel } from './components/InfoPanel';
@@ -16,6 +17,7 @@ const FIRST_BATCH = 20;
 // Panels that only open on click load in their own chunks, keeping the first download small.
 const ConfigDrawer = lazy(() => import('./components/ConfigDrawer').then(m => ({ default: m.ConfigDrawer })));
 const Admin = lazy(() => import('./components/Admin').then(m => ({ default: m.Admin })));
+const ChurchPage = lazy(() => import('./components/ChurchPage').then(m => ({ default: m.ChurchPage })));
 const ExportDialog = lazy(() => import('./components/ExportDialog').then(m => ({ default: m.ExportDialog })));
 const HelpOverlay = lazy(() => import('./components/HelpOverlay').then(m => ({ default: m.HelpOverlay })));
 
@@ -112,6 +114,18 @@ function readJson<T>(store: Storage, key: string): T | null {
 const PREFS: Prefs = readJson<Prefs>(localStorage, 'kidase_prefs') ?? {};
 const SESSION: Session | null = (() => { const s = readJson<Session>(sessionStorage, 'kidase_session'); return s?.day === todayIso() ? s : null; })();
 
+/** The signed-in church as this browser last saw it. Its settings come after a share link and before the browser's own. */
+const CHURCH = loadSession();
+const START_LANGUAGES = (CHURCH ? CHURCH.church.profile.languages : PREFS.languages) ?? [];
+/** Token of a password reset link, taken out of the address bar at once. */
+function takeResetToken(): string | null {
+  const token = /^#reset=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
+  if (token) { try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ } }
+  return token;
+}
+const RESET_TOKEN = takeResetToken();
+const PING_EVERY = 5 * 60_000;
+
 const ETHIOPIC = "'Noto Serif Ethiopic Variable',serif";
 const MOBILE_QUERY = '(max-width: 768px)';
 
@@ -119,8 +133,13 @@ const MOBILE_QUERY = '(max-width: 768px)';
 const languageCapacity = (payload: RenderPayload) =>
   Math.max(0, ...Object.values(payload.templates).map(def => def.languages.length));
 
+/** The presentation's own selection. Older payloads have no `enabled` flag. */
+const defaultSlots = (payload: RenderPayload) => payload.languages.filter(l => l.enabled !== false).map(l => l.slot);
+
 export const App: React.FC = () => {
   const isMobile = useMediaQuery(MOBILE_QUERY);
+  // The bottom bar has no room for the Project label on most phones.
+  const isNarrow = useMediaQuery('(max-width: 430px)');
   const [theme, setTheme] = useState<ThemeName>(PREFS.theme ?? 'dark');
   const [uiLang, setUiLang] = useState<UiLang>(PREFS.ui ?? 'en');
   const [defaultId, setDefaultId] = useState<string>('');
@@ -129,21 +148,27 @@ export const App: React.FC = () => {
   const wantedId = useRef<string | undefined>(LINK.presentation ?? SESSION?.presentation);
   const [gregDate, setGregDate] = useState<string>(LINK.date ?? SESSION?.date ?? todayIso());
   const [isMehella, setIsMehella] = useState(LINK.mehella ?? PREFS.mehella ?? false);
-  const [country, setCountry] = useState<Country>(LINK.country ?? PREFS.country ?? 'et');
+  const [country, setCountry] = useState<Country>(LINK.country ?? CHURCH?.church.profile.prayerCountry ?? PREFS.country ?? 'et');
   // Picked alternatives for readings that list more than one; a new date starts from the first of each.
   const [readingChoice, setReadingChoice] = useState<Record<string, number>>(LINK.readings ?? {});
   // Another gitsawe line matching the date, by lineId; empty means the highest-priority one.
   const [line, setLine] = useState(LINK.line ?? '');
   const readingsParam = Object.entries(readingChoice).filter(([, n]) => n > 0).map(([k, n]) => `${k}:${n}`).join(',');
-  const [activeSlots, setActiveSlots] = useState<LangSlot[]>(PREFS.languages ?? []);
+  const [activeSlots, setActiveSlots] = useState<LangSlot[]>(START_LANGUAGES);
   const pendingSlide = useRef<number>(LINK.slide ?? SESSION?.slide ?? 0);
   // Language names from a share link, resolved against the payload once it arrives.
   const pendingLanguages = useRef<string[] | undefined>(LINK.languages);
   // Languages the payload is asked to carry text for; only the shown ones, so 24 cost no more than 5.
-  const [langsParam, setLangsParam] = useState((LINK.languages ?? PREFS.languages ?? []).join(',') || 'default');
+  const [langsParam, setLangsParam] = useState((LINK.languages ?? START_LANGUAGES).join(',') || 'default');
   // Set when a reload only adds a language, so the slide stays up while its text arrives.
   const quietReload = useRef(false);
-  const [render, setRender] = useState<RenderPayload | null>(null);
+  const [resetToken, setResetToken] = useState(RESET_TOKEN);
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const [church, setChurch] = useState<ChurchSession | null>(CHURCH);
+  const profile = church?.church.profile;
+  // As sent by the API, with the name placeholders still in the text.
+  const [payload, setRender] = useState<RenderPayload | null>(null);
+  const render = useMemo(() => payload && { ...payload, slides: fillChurchNames(payload.slides, country, profile) }, [payload, country, profile]);
   const [slideIndex, setSlideIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +183,7 @@ export const App: React.FC = () => {
   // Projection without the Fullscreen API (iPhone): the same overlay, inside the browser window.
   const [manualFullscreen, setManualFullscreen] = useState(false);
   const fullscreen = apiFullscreen || manualFullscreen;
-  const [screen, setScreen] = useState<'viewer' | 'admin'>('viewer');
+  const [screen, setScreen] = useState<'viewer' | 'admin' | 'church' | 'signin'>(RESET_TOKEN ? 'church' : 'viewer');
   const [adminToken, setAdminToken] = useState<string | null>(() => { try { return localStorage.getItem('kidase_admin_token'); } catch { return null; } });
   const updateToken = useCallback((tk: string | null) => {
     setAdminToken(tk);
@@ -204,7 +229,7 @@ export const App: React.FC = () => {
         setSlideIndex(i => Math.min(wanted || i, Math.max(payload.totalSlides - 1, 0)));
         // Start with the presentation's own selection; viewers can switch to any other language.
         const avail = payload.languages.map(l => l.slot);
-        const defaults = payload.languages.filter(l => l.enabled !== false).map(l => l.slot); // older payloads have no flag
+        const defaults = defaultSlots(payload);
         const cap = languageCapacity(payload);
         const linked = pendingLanguages.current?.map(n => payload.languages.find(l => langSlug(l.name) === n)?.slot).filter((s): s is LangSlot => !!s);
         pendingLanguages.current = undefined;
@@ -269,6 +294,7 @@ export const App: React.FC = () => {
   }, [bumpControls]);
 
   useEffect(() => {
+    if (screen !== 'viewer') return; // forms need their spaces and arrows
     const onKey = (e: KeyboardEvent) => {
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) { e.preventDefault(); setHelpOpen(v => !v); return; }
       if (helpOpen) { if (e.key === 'Escape') setHelpOpen(false); return; }
@@ -283,13 +309,86 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [helpOpen, configOpen, exportOpen, infoOpen, fullscreen, next, prev, toggleFullscreen, exitProjection]);
+  }, [screen, helpOpen, configOpen, exportOpen, infoOpen, fullscreen, next, prev, toggleFullscreen, exitProjection]);
 
   const capacity = render ? languageCapacity(render) : 0;
   const toggleLang = (slot: LangSlot) => setActiveSlots(prev =>
     prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev);
   // Stable identity so the memoized slide renderers skip work when the selection is unchanged.
-  const activeLanguages = useMemo(() => (render?.languages ?? []).filter(l => activeSlots.includes(l.slot)), [render, activeSlots]);
+  const activeLanguages = useMemo(() => {
+    const shown = (render?.languages ?? []).filter(l => activeSlots.includes(l.slot));
+    if (!profile?.languages.length) return shown;
+    // The church's own order; languages it did not list follow in the presentation's order.
+    const rank = (slot: LangSlot) => { const i = profile.languages.indexOf(slot); return i < 0 ? Infinity : i; };
+    return shown.sort((a, b) => (rank(a.slot) === rank(b.slot) ? 0 : rank(a.slot) - rank(b.slot)));
+  }, [render, activeSlots, profile]);
+
+  const churchRef = useRef(church);
+  /** Stores a session and applies what is new in it: everything after signing in, later only the settings that changed. */
+  const updateChurch = (next: ChurchSession | null, keepLink = false) => {
+    const before = churchRef.current?.church;
+    churchRef.current = next;
+    storeSession(next);
+    setChurch(next);
+    setScreen(s => (s === 'signin' ? 'church' : s));
+    setSessionEnded(false);
+    setResetToken(null);
+    if (!next) return;
+    const now = next.church.profile;
+    const old = before?.id === next.church.id ? before.profile : undefined;
+    if (now.prayerCountry !== old?.prayerCountry && !(keepLink && LINK.country)) setCountry(now.prayerCountry);
+    if (now.languages.join() !== old?.languages.join() && !(keepLink && LINK.languages)) {
+      // An empty list goes back to the presentation's own selection.
+      setActiveSlots(payload ? (now.languages.length ? now.languages : defaultSlots(payload)).slice(0, capacity) : now.languages);
+      if (!payload) setLangsParam(now.languages.join(',') || 'default');
+    }
+  };
+  const endSession = () => {
+    // Another tab may have stored a newer session, after a password change for example.
+    const stored = loadSession();
+    if (stored && stored.token !== churchRef.current?.token) { updateChurch(stored); return; }
+    updateChurch(null);
+    setSessionEnded(true);
+  };
+  /** Picks up changes made on another device. Offline, the stored profile stays. */
+  const refreshChurch = () => {
+    const asked = churchRef.current;
+    if (!asked) return;
+    // Skip the answer when the church signed out, or saved, before it came.
+    fetchChurch(asked.token).then(fresh => {
+      if (churchRef.current === asked && JSON.stringify(fresh) !== JSON.stringify(asked.church)) latest.current.updateChurch({ token: asked.token, church: fresh }, true);
+    }).catch(e => { if (churchRef.current === asked && e instanceof ChurchError && e.status === 401) latest.current.endSession(); });
+  };
+  // The versions of the current render, for answers that arrive later.
+  const latest = useRef({ updateChurch, endSession });
+  latest.current = { updateChurch, endSession };
+  useEffect(refreshChurch, []);
+
+  // A reset link opened in a tab that already shows the app only changes the hash.
+  useEffect(() => {
+    const onHash = () => { const token = takeResetToken(); if (token) { setResetToken(token); setScreen('church'); } };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Tell the server the app is in use, while it is on screen.
+  const churchToken = church?.token;
+  useEffect(() => {
+    if (!churchToken) return;
+    // Only time on screen counts: the clock restarts whenever the tab is shown again.
+    let since = performance.now();
+    const send = () => {
+      const now = performance.now();
+      ping(churchToken, (now - since) / 1000).catch(() => { /* offline time is not counted */ });
+      since = now;
+    };
+    if (!document.hidden) send();
+    const timer = setInterval(() => { if (!document.hidden) send(); }, PING_EVERY);
+    // Report when the tab is hidden or closed too, so the last few minutes count.
+    const onVisibility = () => { if (document.hidden) send(); else since = performance.now(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); };
+  }, [churchToken]);
 
   useEffect(() => {
     const prefs: Prefs = { ui: uiLang, theme, country, mehella: isMehella, languages: activeSlots };
@@ -397,20 +496,25 @@ export const App: React.FC = () => {
   );
 
   const projectBtn = (
-    <button className="accent-btn" onClick={toggleFullscreen} title={`${t.project} (F)`} style={{ height: isMobile ? 40 : 36, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 7, borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, flexShrink: 0 }}>
-      <I.Project /> {t.project}
+    <button className="accent-btn" onClick={toggleFullscreen} title={`${t.project} (F)`} aria-label={t.project} style={{ height: isMobile ? 40 : 36, padding: isNarrow ? '0 12px' : '0 14px', display: 'flex', alignItems: 'center', gap: 7, borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, flexShrink: 0 }}>
+      <I.Project /> {!isNarrow && t.project}
     </button>
   );
   type MenuItem = { label: string; icon: React.ReactNode; run: () => void };
   const themeItem: MenuItem = { label: isDark ? t.themeLight : t.themeDark, icon: isDark ? <I.Sun /> : <I.Moon />, run: () => setTheme(v => v === 'dark' ? 'light' : 'dark') };
-  const adminItem: MenuItem = { label: t.admin, icon: <I.Users />, run: () => setScreen('admin') };
+  // One sign-in form for churches and the admin; Admin shows up once signed in as the admin.
+  const adminItems: MenuItem[] = adminToken ? [{ label: t.admin, icon: <I.Users />, run: () => setScreen('admin') }] : [];
+  // The person icon takes the accent colour while a church is signed in.
+  const accountBtn = (
+    <button className="ic" onClick={() => setScreen('church')} title={church ? t.church : t.signIn} aria-label={church ? t.church : t.signIn} style={{ ...(isMobile ? mobileBtn : iconBtn), ...(church && { color: 'var(--accent)' }) }}><I.Users size={18} /></button>
+  );
   // The manual has English and Amharic only.
   const manualItem: MenuItem = { label: t.manual, icon: <I.Help />, run: () => window.open(`/manual/${uiLang === 'am' ? 'am' : 'en'}/`, '_blank', 'noopener') };
   const desktopMoreItems: MenuItem[] = [
     { label: `${t.shortcuts} (?)`, icon: <I.Help />, run: () => setHelpOpen(true) },
     manualItem,
     themeItem,
-    adminItem,
+    ...adminItems,
   ];
   const moreMenu = (items: MenuItem[], pos: React.CSSProperties) => moreOpen && (
     <>
@@ -429,7 +533,7 @@ export const App: React.FC = () => {
     { label: t.exportTip, icon: <I.Download />, run: () => setExportOpen(true) },
     manualItem,
     themeItem,
-    adminItem,
+    ...adminItems,
   ];
 
   return (
@@ -461,12 +565,14 @@ export const App: React.FC = () => {
           </div>
           <div style={{ flex: 1 }} />
           {contextText}
+          {isMobile && accountBtn}
           {!isMobile && (
             <>
               <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 2px' }} />
               <button className="ic" onClick={() => setInfoOpen(true)} title={`${t.context} (I)`} style={iconBtn}><I.Info /></button>
               <button className="ic" onClick={() => setExportOpen(true)} title={t.exportTip} style={iconBtn}><I.Download /></button>
               <button className="ic" onClick={() => setConfigOpen(true)} title={t.settingsTip} style={iconBtn}><I.Gear /></button>
+              {accountBtn}
               <div style={{ position: 'relative' }}>
                 <button className="ic" onClick={() => setMoreOpen(v => !v)} title={t.more} style={iconBtn}><I.More /></button>
                 {moreMenu(desktopMoreItems, { top: '100%', right: 0, marginTop: 6 })}
@@ -530,7 +636,7 @@ export const App: React.FC = () => {
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2, padding: '6px 8px', paddingBottom: 'calc(6px + env(safe-area-inset-bottom))', borderTop: liturgyInfo ? 'none' : '1px solid var(--border)', background: 'var(--surface)', flexShrink: 0 }}>
             <button className="ic" onClick={() => setRailOpen(v => !v)} title={t.toggleThumbs} style={mobileBtn}><I.Layout /></button>
             <button className="ic" onClick={prev} title={t.prevSlide} style={mobileBtn}><I.ChevronLeft /></button>
-            <span style={{ fontSize: 13, color: 'var(--text)', minWidth: 52, textAlign: 'center', fontWeight: 500 }}>{slideCount ? slideIndex + 1 : 0} / {slideCount}</span>
+            <span style={{ whiteSpace: 'nowrap', fontSize: 13, color: 'var(--text)', minWidth: 52, textAlign: 'center', fontWeight: 500 }}>{slideCount ? slideIndex + 1 : 0} / {slideCount}</span>
             <button className="ic" onClick={next} title={t.nextSlide} style={mobileBtn}><I.ChevronRight /></button>
             <div style={{ flex: 1 }} />
             <button className="ic" onClick={() => setConfigOpen(true)} title={t.settingsTip} style={mobileBtn}><I.Gear /></button>
@@ -591,8 +697,13 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {screen === 'admin' && (
-        <Suspense fallback={null}><Admin token={adminToken} setToken={updateToken} onBack={() => setScreen('viewer')} theme={theme} toggleTheme={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} isDark={isDark} /></Suspense>
+      {(screen === 'church' || screen === 'signin') && (
+        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} askSignIn={screen === 'signin'} onAdmin={tk => { updateToken(tk); setSessionEnded(false); setScreen('admin'); }} resetToken={resetToken} sessionEnded={sessionEnded} onSession={updateChurch} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
+      )}
+      {screen === 'admin' && adminToken && (
+        <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
+          onSignOut={() => { updateToken(null); setScreen('viewer'); }}
+          onExpired={() => { updateToken(null); setSessionEnded(true); setScreen('signin'); }} /></Suspense>
       )}
     </div>
   );
@@ -612,5 +723,5 @@ const LazyMount: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <div ref={ref} style={{ width: '100%', height: '100%' }}>{shown && children}</div>;
 };
 
-const mobileBtn: React.CSSProperties = { ...iconBtn, width: 44, height: 44 };
+const mobileBtn: React.CSSProperties = { ...iconBtn, width: 44, height: 44, flexShrink: 1, minWidth: 36 };
 const fsBtn: React.CSSProperties = { width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, border: 'none', background: 'transparent', color: '#fff', cursor: 'pointer' };

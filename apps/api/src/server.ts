@@ -3,6 +3,7 @@ import { loadConfig } from './config';
 import { connectMongo } from './db/mongo';
 import { createMongoRepositories, ensureIndexes } from './repositories/mongo';
 import { buildApp } from './app';
+import { resendEmail } from './email';
 
 const cfg = loadConfig();
 const { db } = await connectMongo(cfg.mongoUri, cfg.mongoDb);
@@ -16,6 +17,8 @@ const app = await buildApp({
   adminEmail: cfg.adminEmail,
   adminPassword: cfg.adminPassword,
   jwtSecret: cfg.jwtSecret,
+  siteUrl: cfg.siteUrl,
+  sendEmail: cfg.resendApiKey ? resendEmail(cfg.resendApiKey, cfg.emailFrom) : undefined,
 });
 
 await app.listen({ port: cfg.port, host: cfg.host });

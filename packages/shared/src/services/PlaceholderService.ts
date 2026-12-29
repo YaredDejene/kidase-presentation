@@ -5,7 +5,7 @@ import { formatRefEn } from '../domain/bookNames';
 
 /** Geez, Amharic and Tigrinya read the Amharic-style values; every other language is better served by English. */
 const ETHIOPIC_SLOTS: LangSlot[] = ['Lang1', 'Lang2', 'Lang3'];
-const usesEnglish = (slot?: LangSlot) => !!slot && !ETHIOPIC_SLOTS.includes(slot);
+export const usesEnglish = (slot?: LangSlot) => !!slot && !ETHIOPIC_SLOTS.includes(slot);
 
 /** Text that is nothing but one gitsawe placeholder, e.g. a reading slide's footer. */
 const ONLY_GITSAWE = /^\s*@meta\.gitsawe\.\w+\s*$/;
@@ -43,7 +43,8 @@ export class PlaceholderService {
         replacement = variable.value;
       }
 
-      result = result.replace(pattern, replacement);
+      // A function, so a "$" in a typed name is not read as a replacement pattern.
+      result = result.replace(pattern, () => replacement);
     }
 
     return result;
