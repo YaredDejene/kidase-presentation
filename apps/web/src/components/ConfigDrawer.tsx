@@ -6,6 +6,8 @@ import { Gear, Close, Link } from '../icons';
 import { DatePicker } from './datepicker/DatePicker';
 import { readingLabel } from './InfoPanel';
 import type { RenderPayload } from '../api/client';
+// The release version; scripts/bump-version.sh raises it.
+import { version } from '../../../../package.json';
 
 export interface SectionItem { name: string; range: string; jump: () => void; active: boolean; }
 
@@ -157,6 +159,7 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '16px 24px', flexShrink: 0 }}>
           <CopyLink t={p.t} url={p.shareUrl} />
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>v{version}</span>
         </div>
       </div>
     </div>
