@@ -39,7 +39,7 @@ interface Props {
   sections: SectionItem[];
 }
 
-/** Settings in three groups (service, slides, app): a small heading each and one rule between groups. */
+/** Settings in groups (service, slide languages): a small heading each and one rule between groups. */
 const groupStyle = (first: boolean): React.CSSProperties => ({ display: 'flex', flexDirection: 'column', gap: 22, ...(first ? {} : { borderTop: '1px solid var(--border)', paddingTop: 22 }) });
 const eyebrow: React.CSSProperties = { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent)', margin: 0 };
 const h3: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: '0 0 3px', color: 'var(--text)' };
@@ -80,11 +80,27 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
             </Group>
           )}
 
-          {/* What is celebrated: the day, its reading choices and Mehella */}
+          {/* Each name in its own language, so no heading is needed to find it. */}
+          <div role="group" aria-label={p.t.uiLang} style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}>
+            {UI_LANGS.map(u => {
+              const on = u.key === p.uiLang;
+              return <button key={u.key} lang={u.key} aria-pressed={on} onClick={() => p.setUiLang(u.key)} style={{ flex: 1, height: 36, borderRadius: 7, border: 'none', background: on ? 'var(--elevated)' : 'transparent', color: on ? 'var(--text)' : 'var(--text2)', fontSize: 13.5, fontWeight: on ? 600 : 500, cursor: 'pointer' }}>{u.label}</button>;
+            })}
+          </div>
+
+          {/* What is prayed: each setting comes before the ones it affects */}
           <Group label={p.t.groupService} first={p.sections.length === 0}>
             <div>
               <h3 style={{ ...h3, marginBottom: 10 }}>{p.t.serviceDate}</h3>
               <DatePicker value={p.gregDate} onChange={p.onGreg} uiLang={p.uiLang} />
+            </div>
+
+            <div onClick={p.toggleMehella} style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
+              <div style={{ flex: 1 }}>
+                <h3 style={h3}>{p.t.mehella}</h3>
+                <p style={{ ...sub, margin: 0 }}>{p.t.mehellaSub}</p>
+              </div>
+              <div style={switchTrack(p.isMehella)}><span style={switchKnob(p.isMehella)} /></div>
             </div>
 
             {p.lines && p.lines.length > 1 && (
@@ -114,19 +130,19 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
               </div>
             )}
 
-            <div onClick={p.toggleMehella} style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
-              <div style={{ flex: 1 }}>
-                <h3 style={h3}>{p.t.mehella}</h3>
-                <p style={{ ...sub, margin: 0 }}>{p.t.mehellaSub}</p>
-              </div>
-              <div style={switchTrack(p.isMehella)}><span style={switchKnob(p.isMehella)} /></div>
+            {/* country: patriarch and country placeholders */}
+            <div>
+              <h3 style={h3}>{p.t.country}</h3>
+              <p style={sub}>{p.t.countrySub}</p>
+              <select value={p.country} onChange={e => p.setCountry(e.target.value as Country)} style={{ ...sel, width: '100%' }}>
+                {COUNTRIES.map(c => <option key={c} value={c}>{p.t.countryNames[c]}</option>)}
+              </select>
             </div>
           </Group>
 
-          {/* What the slides show */}
+          {/* How the slides show it */}
           <Group label={p.t.groupSlides}>
             <div>
-              <h3 style={h3}>{p.t.languages}</h3>
               <p style={{ ...sub, marginBottom: 6 }}>{p.t.langSub(p.capacity)}</p>
               {/* A dropdown, so the drawer stays short however many languages there are. */}
               <details className="lang-pick">
@@ -149,25 +165,8 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
               </details>
             </div>
 
-            {/* country: patriarch and country placeholders */}
-            <div>
-              <h3 style={h3}>{p.t.country}</h3>
-              <p style={sub}>{p.t.countrySub}</p>
-              <select value={p.country} onChange={e => p.setCountry(e.target.value as Country)} style={{ ...sel, width: '100%' }}>
-                {COUNTRIES.map(c => <option key={c} value={c}>{p.t.countryNames[c]}</option>)}
-              </select>
-            </div>
           </Group>
 
-          {/* This app */}
-          <Group label={p.t.groupApp}>
-            <div>
-              <h3 style={{ ...h3, marginBottom: 10 }}>{p.t.uiLang}</h3>
-              <select value={p.uiLang} onChange={e => p.setUiLang(e.target.value as UiLang)} style={{ ...sel, width: '100%' }}>
-                {UI_LANGS.map(u => <option key={u.key} value={u.key}>{u.label}</option>)}
-              </select>
-            </div>
-          </Group>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '16px 24px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>

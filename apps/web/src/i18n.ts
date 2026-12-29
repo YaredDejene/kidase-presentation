@@ -4,7 +4,7 @@ export type UiLang = 'en' | 'am' | 'ti';
 
 export interface Strings {
   settings: string; serviceDate: string; 
-  languages: string; langSub: (n: number) => string; mehella: string; mehellaSub: string; readingsSub: string; lineTitle: string; lineShort: string; lineSub: string; groupService: string; groupSlides: string; groupApp: string;
+  langSub: (n: number) => string; mehella: string; mehellaSub: string; readingsSub: string; lineTitle: string; lineShort: string; lineSub: string; groupService: string; groupSlides: string;
   context: string; uiLang: string; done: string; sections: string; date: string; feast: string;
   readings: string; shortcuts: string; loadingSlide: string; errTitle: string; errSub: string; retry: string;
   project: string; toggleThumbs: string; prevSlide: string; nextSlide: string;
@@ -19,7 +19,7 @@ export interface Strings {
 
 export const T: Record<UiLang, Strings> = {
   en: {
-    settings: 'Settings', serviceDate: 'Service date', languages: 'Languages', langSub: n => `Up to ${n} on a slide.`, mehella: 'Mehella', mehellaSub: 'Readings and anaphora for a day of supplication.', groupService: 'Service', groupSlides: 'On the slides', groupApp: 'App', lineTitle: 'Gitsawe for this date', lineShort: 'Option', lineSub: 'More than one matches. Pick one.', readingsSub: 'This day has more than one choice.', context: 'About this service', uiLang: 'Interface language', done: 'Done', sections: 'Sections', date: 'Date', feast: 'Feast', readings: 'Gitsawe readings', shortcuts: 'Keyboard shortcuts', loadingSlide: 'Loading liturgy…', errTitle: "Couldn't load slides", errSub: 'The server did not respond. Check your connection.', retry: 'Retry',
+    settings: 'Settings', serviceDate: 'Service date', langSub: n => `Up to ${n} on a slide.`, mehella: 'Mehella', mehellaSub: 'Readings and anaphora for a day of supplication.', groupService: 'Service', groupSlides: 'Slide languages', lineTitle: 'Gitsawe for this date', lineShort: 'Option', lineSub: 'More than one matches. Pick one.', readingsSub: 'This day has more than one choice.', context: 'About this service', uiLang: 'Interface language', done: 'Done', sections: 'Sections', date: 'Date', feast: 'Feast', readings: 'Gitsawe readings', shortcuts: 'Keyboard shortcuts', loadingSlide: 'Loading liturgy…', errTitle: "Couldn't load slides", errSub: 'The server did not respond. Check your connection.', retry: 'Retry',
     project: 'Project', toggleThumbs: 'Toggle thumbnails', prevSlide: 'Previous', nextSlide: 'Next',
     exportTip: 'Download PDF', settingsTip: 'Settings (date & languages)', themeLight: 'Light theme', themeDark: 'Dark theme', admin: 'Admin', church: 'Church profile', signIn: 'Sign in', more: 'More', exit: 'Exit',
     noSlidesTitle: 'No slides for this date', noSlidesSub: 'Try another date.', changeDate: 'Change date', copyLink: 'Copy share link', linkCopied: 'Link copied', manual: 'User manual',
@@ -29,7 +29,7 @@ export const T: Record<UiLang, Strings> = {
     shortcutLabels: ['Previous / next slide', 'Next slide', 'Project fullscreen', 'About this service', 'Exit fullscreen / close', 'Keyboard shortcuts'],
   },
   am: {
-    settings: 'ቅንብሮች', serviceDate: 'የቅዳሴ ቀን', languages: 'ቋንቋዎች', langSub: n => `በአንድ ስላይድ እስከ ${n}።`, mehella: 'ምህላ', mehellaSub: 'የዕለተ ምህላ ምንባባትና ቅዳሴ።', groupService: 'የዕለቱ ቅዳሴ', groupSlides: 'በስላይዶቹ ላይ', groupApp: 'መተግበሪያ', lineTitle: 'የዚህ ቀን ግጻዌ', lineShort: 'አማራጭ', lineSub: 'ከአንድ በላይ ይስማማል። አንዱን ይምረጡ።', readingsSub: 'ለዚህ ቀን ከአንድ በላይ ምርጫ አለ።', context: 'የቅዳሴ መረጃ', uiLang: 'የመተግበሪያ ቋንቋ', done: 'ተከናውኗል', sections: 'ክፍሎች', date: 'ቀን', feast: 'በዓል', readings: 'የግፃዌ ምንባባት', shortcuts: 'የቁልፍ አቋራጮች', loadingSlide: 'ቅዳሴ በመጫን ላይ…', errTitle: 'ስላይዶችን መጫን አልተቻለም', errSub: 'አገልጋዩ ምላሽ አልሰጠም። ግንኙነትዎን ያረጋግጡ።', retry: 'እንደገና ሞክር',
+    settings: 'ቅንብሮች', serviceDate: 'የቅዳሴ ቀን', langSub: n => `በአንድ ስላይድ እስከ ${n}።`, mehella: 'ምህላ', mehellaSub: 'የዕለተ ምህላ ምንባባትና ቅዳሴ።', groupService: 'የዕለቱ ቅዳሴ', groupSlides: 'የስላይድ ቋንቋዎች', lineTitle: 'የዚህ ቀን ግጻዌ', lineShort: 'አማራጭ', lineSub: 'ከአንድ በላይ ይስማማል። አንዱን ይምረጡ።', readingsSub: 'ለዚህ ቀን ከአንድ በላይ ምርጫ አለ።', context: 'የቅዳሴ መረጃ', uiLang: 'የመተግበሪያ ቋንቋ', done: 'ተከናውኗል', sections: 'ክፍሎች', date: 'ቀን', feast: 'በዓል', readings: 'የግፃዌ ምንባባት', shortcuts: 'የቁልፍ አቋራጮች', loadingSlide: 'ቅዳሴ በመጫን ላይ…', errTitle: 'ስላይዶችን መጫን አልተቻለም', errSub: 'አገልጋዩ ምላሽ አልሰጠም። ግንኙነትዎን ያረጋግጡ።', retry: 'እንደገና ሞክር',
     project: 'አሳይ', toggleThumbs: 'ትንንሽ ምስሎችን አሳይ / ደብቅ', prevSlide: 'ቀዳሚ', nextSlide: 'ቀጣይ',
     exportTip: 'PDF አውርድ', settingsTip: 'ቅንብሮች (ቀንና ቋንቋዎች)', themeLight: 'ብሩህ ገጽታ', themeDark: 'ጨለማ ገጽታ', admin: 'አስተዳዳሪ', church: 'የቤተ ክርስቲያን መገለጫ', signIn: 'ግባ', more: 'ተጨማሪ', exit: 'ውጣ',
     noSlidesTitle: 'ለዚህ ቀን ስላይድ የለም', noSlidesSub: 'ሌላ ቀን ይሞክሩ።', changeDate: 'ቀን ቀይር', copyLink: 'የማጋሪያ አገናኝ ቅዳ', linkCopied: 'አገናኙ ተቀድቷል', manual: 'የተጠቃሚ መመሪያ',
@@ -39,7 +39,7 @@ export const T: Record<UiLang, Strings> = {
     shortcutLabels: ['ቀዳሚ / ቀጣይ ስላይድ', 'ቀጣይ ስላይድ', 'በሙሉ ስክሪን አሳይ', 'የቅዳሴ መረጃ', 'ከሙሉ ስክሪን ውጣ / ዝጋ', 'የቁልፍ አቋራጮች'],
   },
   ti: {
-    settings: 'ቅጥዕታት', serviceDate: 'ዕለት ኣገልግሎት', languages: 'ቋንቋታት', langSub: n => `ኣብ ሓደ ስላይድ ክሳብ ${n}።`, mehella: 'ምህላ', mehellaSub: 'ንባባትን ቅዳሴን ዕለተ ምህላ።', groupService: 'ቅዳሴ ናይታ ዕለት', groupSlides: 'ኣብ ስላይዳት', groupApp: 'መተግበሪ', lineTitle: 'ግጻዌ ናይዛ ዕለት', lineShort: 'ኣማራጺ', lineSub: 'ካብ ሓደ ንላዕሊ ይሰማማዕ። ሓደ ምረጹ።', readingsSub: 'ነዛ ዕለት ካብ ሓደ ንላዕሊ ምርጫ ኣሎ።', context: 'ሓበሬታ ቅዳሴ', uiLang: 'ቋንቋ መተግበሪ', done: 'ተወዲኡ', sections: 'ክፋላት', date: 'ዕለት', feast: 'በዓል', readings: 'ንባባት ግጻዌ', shortcuts: 'ሓጸርቲ መንገድታት ቁልፊ', loadingSlide: 'ቅዳሴ ኣብ ምጽዓን…', errTitle: 'ስላይዳት ክጽዕን ኣይከኣለን', errSub: 'ኣገልጋሊ ኣይመለሰን። ርክብኩም ኣረጋግጹ።', retry: 'መሊስካ ፈትን',
+    settings: 'ቅጥዕታት', serviceDate: 'ዕለት ኣገልግሎት', langSub: n => `ኣብ ሓደ ስላይድ ክሳብ ${n}።`, mehella: 'ምህላ', mehellaSub: 'ንባባትን ቅዳሴን ዕለተ ምህላ።', groupService: 'ቅዳሴ ናይታ ዕለት', groupSlides: 'ቋንቋታት ስላይድ', lineTitle: 'ግጻዌ ናይዛ ዕለት', lineShort: 'ኣማራጺ', lineSub: 'ካብ ሓደ ንላዕሊ ይሰማማዕ። ሓደ ምረጹ።', readingsSub: 'ነዛ ዕለት ካብ ሓደ ንላዕሊ ምርጫ ኣሎ።', context: 'ሓበሬታ ቅዳሴ', uiLang: 'ቋንቋ መተግበሪ', done: 'ተወዲኡ', sections: 'ክፋላት', date: 'ዕለት', feast: 'በዓል', readings: 'ንባባት ግጻዌ', shortcuts: 'ሓጸርቲ መንገድታት ቁልፊ', loadingSlide: 'ቅዳሴ ኣብ ምጽዓን…', errTitle: 'ስላይዳት ክጽዕን ኣይከኣለን', errSub: 'ኣገልጋሊ ኣይመለሰን። ርክብኩም ኣረጋግጹ።', retry: 'መሊስካ ፈትን',
     project: 'ኣርኢ', toggleThumbs: 'ንኣሽቱ ስእልታት ኣርኢ / ሕባእ', prevSlide: 'ዝሓለፈ', nextSlide: 'ዝቕጽል',
     exportTip: 'PDF ኣውርድ', settingsTip: 'ቅጥዕታት (ዕለትን ቋንቋታትን)', themeLight: 'ብሩህ ገጽታ', themeDark: 'ጸልማት ገጽታ', admin: 'ኣመሓዳሪ', church: 'መግለጺ ቤተ ክርስቲያን', signIn: 'እቶ', more: 'ተወሳኺ', exit: 'ውጻእ',
     noSlidesTitle: 'ነዛ ዕለት ስላይድ የለን', noSlidesSub: 'ካልእ ዕለት ፈትኑ።', changeDate: 'ዕለት ቀይር', copyLink: 'መካፈሊ ሊንክ ቅዳሕ', linkCopied: 'ሊንክ ተቐዲሑ', manual: 'መምርሒ ተጠቃሚ',
