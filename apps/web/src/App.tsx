@@ -199,11 +199,15 @@ export const App: React.FC = () => {
   useEffect(() => { document.documentElement.lang = uiLang; }, [uiLang]);
 
   useEffect(() => {
-    if (attempt && selectedId) return; // the list is in already, only the slides failed
     fetchPresentations().then(list => {
-      if (list.length) { setDefaultId(list[0].id); setSelectedId(prev => prev || list.find(p => p.id === wantedId.current)?.id || list[0].id); }
-      else setLoading(false);
-    }).catch(e => { setError(String(e.message ?? e)); setLoading(false); });
+      if (!list.length) throw new Error('No presentations');
+      setDefaultId(list[0].id);
+      // A restore can change the ids, so a presentation that is gone gives way to one that exists.
+      setSelectedId(prev => [prev, wantedId.current].find(id => list.some(p => p.id === id)) ?? list[0].id);
+    }).catch(e => {
+      if (selectedId) return; // the slides are loading too and report their own error
+      setError(String(e.message ?? e)); setLoading(false);
+    });
   }, [attempt]);
 
   // Read by the render effect without re-running it on every slide change.

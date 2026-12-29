@@ -384,6 +384,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     if (!req.body?.data || typeof req.body.data !== 'object') {
       return reply.code(400).send({ error: 'Invalid backup: missing data' });
     }
+    // The import clears everything first, so a wrong or cut-off file has to be refused before that.
+    const { presentations, slides } = req.body.data as Record<string, unknown>;
+    if (![presentations, slides].every(rows => Array.isArray(rows) && rows.length > 0)) {
+      return reply.code(400).send({ error: 'This backup has no slides. Nothing was changed.' });
+    }
     const counts = await importKidaseBackup(opts.db, req.body);
     const contentVersion = await bumpContentVersion(opts.db);
     return { counts, contentVersion };

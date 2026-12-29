@@ -28,13 +28,13 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, is
   };
 
   const onPickRestore = async (file: File) => {
-    if (!window.confirm('This replaces the current liturgies, slides, gitsawes, verses and settings with the ones in the backup. Church accounts stay. Continue?')) return;
+    if (!window.confirm('This replaces all content with the backup, including templates, variables and rules. Church accounts stay. Continue?')) return;
     setStatus('restoring'); setMessage('');
     try {
       const data = JSON.parse(await file.text());
-      await restoreBackup(token, data);
+      const { counts } = await restoreBackup(token, data);
       setStatus('done');
-      setMessage('Backup restored.');
+      setMessage(`Backup restored: ${counts.presentations} presentations, ${counts.slides} slides.`);
     } catch (e) {
       setStatus('error'); setMessage((e as Error).message);
       if (/sign in/i.test((e as Error).message)) onExpired();
@@ -66,7 +66,7 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, is
           <div style={{ maxWidth: 620, margin: '0 auto', padding: '34px 34px 90px' }}>
             {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} /> : (<>
             <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Data &amp; backup</h1>
-            <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Backups hold the liturgies, slides, gitsawes, verses and settings, but no church accounts.</p>
+            <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Backups hold all content, including templates, variables and rules, but no church accounts.</p>
 
             <section style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 24 }}>
               <div style={{ display: 'flex', gap: 10 }}>
