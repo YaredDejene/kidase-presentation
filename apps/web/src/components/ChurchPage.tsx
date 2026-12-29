@@ -56,13 +56,12 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
           <button className="outline-btn" onClick={onBack} style={outline}><I.ChevronLeft size={15} /> {t.back}</button>
           {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); onSession(null); }} style={outline}><I.LogOut /> {t.signOut}</button>}
         </div>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : t.title}</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : mode === 'signup' ? t.newHere : t.title}</h1>
         {mode === 'reset'
           ? <Reset {...shared} token={resetToken!} onDone={s => { onSession(s); setMode('signin'); }} setMode={setMode} />
           : session ? <Profile key={session.church.id} {...shared} session={session} unsaved={unsaved?.id === session.church.id ? unsaved.profile : undefined}
             onSaved={() => setUnsaved(null)} onEnded={profile => { setUnsaved({ id: session.church.id, profile }); onSessionEnded(); }} />
             : <>
-              {mode === 'signup' && <p style={{ ...hint, fontSize: 14 }}>{t.intro}</p>}
               {sessionEnded && <p role="alert" style={{ margin: '16px 0 0', fontSize: 14, fontWeight: 500 }}>{t.errors.unauthorized}</p>}
               {mode === 'signup' ? <SignUp {...shared} setMode={setMode} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} onAdmin={onAdmin} />}
             </>}
@@ -174,33 +173,28 @@ const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
   const [names, setNames] = useState<LoginNames>({ email: '', phone: '', username: '' });
   const [password, setPassword] = useState('');
   const { busy, error, run, clear } = useAction(uiLang);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLParagraphElement>(null);
   const goTo = (next: 1 | 2) => { flushSync(() => setStep(next)); heading.current?.focus(); heading.current?.scrollIntoView({ block: 'center' }); };
   const create = () => run(async () => {
     try { onSession(await api.signUp({ ...names, password, profile })); }
     catch (e) { if (LOGIN_ERROR.test((e as Error).message)) goTo(1); throw e; }
   });
-  const title = (label: string) => (
-    <div>
-      <p style={{ ...hint, marginBottom: 4 }}>{t.step(step)}</p>
-      <h2 ref={heading} tabIndex={-1} style={{ ...h2, outline: 'none' }}>{label}</h2>
-    </div>
-  );
+  const progress = <p ref={heading} tabIndex={-1} style={{ ...hint, outline: 'none' }}>{t.step(step)}</p>;
   return step === 1 ? (
     <Form key="login" onSubmit={() => { clear(); goTo(2); }}>
-      <button type="button" style={linkBtn} onClick={() => setMode('signin')}>{t.haveOne}</button>
-      {title(t.account)}
+      {progress}
       <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
       <NewPassword label={t.password} note={t.passwordHint} value={password} onChange={setPassword} isDark={isDark} required />
       <Submit error={error} label={t.next} />
+      <button type="button" style={linkBtn} onClick={() => setMode('signin')}>{t.haveOne}</button>
     </Form>
   ) : (
     <Form key="profile" onSubmit={create}>
-      <button type="button" style={linkBtn} onClick={() => { clear(); goTo(1); }}>← {t.previous}</button>
-      {title(t.title)}
+      {progress}
       <ProfileFields profile={profile} setProfile={setProfile} {...shared} />
       <p style={hint}>{t.usageNotice}</p>
       <Submit busy={busy} error={error} label={t.signUp} />
+      <button type="button" style={linkBtn} onClick={() => { clear(); goTo(1); }}>← {t.previous}</button>
     </Form>
   );
 };
@@ -269,9 +263,8 @@ const NameFields: React.FC<{ names: LoginNames; setNames: (n: LoginNames) => voi
   const bind = (key: keyof LoginNames) => ({ value: names[key], onChange: (v: string) => setNames({ ...names, [key]: v }), isDark });
   return (
     <>
-      <p style={hint}>{t.contactHint}</p>
       <Input label={t.email} {...bind('email')} type="email" autoComplete="email" maxLength={254} required={!names.phone.trim()} />
-      <Input label={t.phone} {...bind('phone')} type="tel" autoComplete="tel" maxLength={30} placeholder="+251 911 234567" required={!names.email.trim()} />
+      <Input label={t.phone} {...bind('phone')} type="tel" autoComplete="tel" maxLength={30} placeholder="+251 911 234567" note={t.phoneHint} required={!names.email.trim()} />
       <Input label={`${t.username} (${t.optional})`} {...bind('username')} autoComplete="off" autoCapitalize="none" maxLength={30} />
     </>
   );
@@ -286,7 +279,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
   const bind = (key: TextKey) => ({ value: profile[key] ?? '', onChange: (v: string) => set({ [key]: v }), isDark });
   const sel = { ...select(isDark), width: '100%', height: 42 };
   const selLabel: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 };
-  const optional = (label: string) => `${label} (${t.optional})`;
+  const optional = (label: string) => (label.endsWith(')') ? `${label.slice(0, -1)}, ${t.optional})` : `${label} (${t.optional})`);
 
   const picked = profile.languages;
   const move = (i: number, by: number) => {
@@ -299,7 +292,6 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
 
   return (
     <>
-      <h2 style={{ ...h2, marginTop: 6 }}>{t.church}</h2>
       <Input label={t.churchName} {...bind('churchName')} required autoComplete="off" />
       <Input label={optional(t.churchNameEn)} note={t.enHint} {...bind('churchNameEn')} autoComplete="off" />
       <div>
@@ -310,7 +302,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
         </select>
       </div>
       <Input label={t.city} {...bind('city')} required />
-      <Input label={optional(t.diocese)} note={t.dioceseHint} {...bind('diocese')} list={`${id}-dioceses`} autoComplete="off" />
+      <Input label={optional(t.diocese)} {...bind('diocese')} list={`${id}-dioceses`} autoComplete="off" />
       <datalist id={`${id}-dioceses`}>{dioceses(profile.country).map(d => <option key={d} value={d} />)}</datalist>
 
       <h2 style={{ ...h2, marginTop: 6 }}>{t.slides}</h2>
