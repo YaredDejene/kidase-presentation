@@ -62,7 +62,7 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
           : session ? <Profile key={session.church.id} {...shared} session={session} unsaved={unsaved?.id === session.church.id ? unsaved.profile : undefined}
             onSaved={() => setUnsaved(null)} onEnded={profile => { setUnsaved({ id: session.church.id, profile }); onSessionEnded(); }} />
             : <>
-              <p style={{ ...hint, fontSize: 14 }}>{t.intro}</p>
+              {mode === 'signup' && <p style={{ ...hint, fontSize: 14 }}>{t.intro}</p>}
               {sessionEnded && <p role="alert" style={{ margin: '16px 0 0', fontSize: 14, fontWeight: 500 }}>{t.errors.unauthorized}</p>}
               {mode === 'signup' ? <SignUp {...shared} setMode={setMode} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} onAdmin={onAdmin} />}
             </>}

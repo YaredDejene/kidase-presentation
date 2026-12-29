@@ -31,7 +31,7 @@ export type ChurchStrings = typeof en;
 
 const am: ChurchStrings = {
   back: 'ወደ ስላይዶች ተመለስ', title: 'የቤተ ክርስቲያን መገለጫ',
-  intro: 'የቤተ ክርስቲያንዎን ስሞችና ቋንቋዎች በስላይዶቹ ላይ ለማሳየት ይግቡ።',
+  intro: 'የቤተ ክርስቲያንዎን ስሞችና ቋንቋዎች በስላይዶቹ ላይ ለማሳየት መገለጫ ይፍጠሩ።',
   signIn: 'ግባ', signUp: 'መገለጫ ፍጠር', signOut: 'ውጣ', newHere: 'የቤተ ክርስቲያን መገለጫ ይፍጠሩ', haveOne: 'መገለጫ አለዎት? ይግቡ',
   step: n => `ደረጃ ${n} ከ2`, next: 'ቀጥል', previous: 'ወደ መግቢያ መረጃ ተመለስ',
   login: 'ኢሜይል፣ ስልክ ወይም የተጠቃሚ ስም', password: 'የይለፍ ቃል', newPassword: 'አዲስ የይለፍ ቃል', currentPassword: 'የአሁኑ የይለፍ ቃል', passwordHint: 'ቢያንስ 8 ፊደላት።',
@@ -59,7 +59,7 @@ const am: ChurchStrings = {
 
 const ti: ChurchStrings = {
   back: 'ናብ ስላይዳት ተመለስ', title: 'መግለጺ ቤተ ክርስቲያን',
-  intro: 'ኣስማትን ቋንቋታትን ቤተ ክርስቲያንኩም ኣብ ስላይዳት ንምርኣይ እተዉ።',
+  intro: 'ኣስማትን ቋንቋታትን ቤተ ክርስቲያንኩም ኣብ ስላይዳት ንምርኣይ መግለጺ ፍጠሩ።',
   signIn: 'እቶ', signUp: 'መግለጺ ፍጠር', signOut: 'ውጻእ', newHere: 'መግለጺ ቤተ ክርስቲያን ፍጠሩ', haveOne: 'መግለጺ ኣለኩም? እተዉ',
   step: n => `ደረጃ ${n} ካብ 2`, next: 'ቀጽል', previous: 'ናብ ሓበሬታ መእተዊ ተመለስ',
   login: 'ኢመይል፣ ስልኪ ወይ ስም ተጠቃሚ', password: 'ቃል ምስጢር', newPassword: 'ሓድሽ ቃል ምስጢር', currentPassword: 'ናይ ሕጂ ቃል ምስጢር', passwordHint: 'እንተወሓደ 8 ፊደላት።',
