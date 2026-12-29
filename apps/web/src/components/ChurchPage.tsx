@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { COUNTRIES, type ChurchProfile, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
+import { COUNTRIES, COUNTRY_VARIABLES, type ChurchProfile, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
 import { field, select } from '../theme';
 import { T, UiLang, langName } from '../i18n';
 import { CHURCH_T } from '../church/strings';
@@ -39,6 +39,8 @@ const linkBtn: React.CSSProperties = { border: 'none', background: 'transparent'
 const outline: React.CSSProperties = { height: 36, padding: '0 14px', borderRadius: 8, border: '1px solid var(--border2)', background: 'transparent', color: 'var(--text2)', fontSize: 13, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7 };
 const small: React.CSSProperties = { ...outline, width: 34, height: 34, padding: 0, justifyContent: 'center' };
 
+/** Two fields side by side, stacked on a phone. */
+const pair: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 16 };
 const EMPTY: ChurchProfile = { churchName: '', country: '', city: '', prayerCountry: 'et', languages: [] };
 
 export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmin, resetToken, onSession, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
@@ -281,6 +283,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
   const selLabel: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 };
   const optional = (label: string) => (label.endsWith(')') ? `${label.slice(0, -1)}, ${t.optional})` : `${label} (${t.optional})`);
 
+  const patriarch = COUNTRY_VARIABLES[profile.prayerCountry]['@PATRIARCH_NAME'];
   const picked = profile.languages;
   const move = (i: number, by: number) => {
     const next = [...picked];
@@ -292,30 +295,39 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
 
   return (
     <>
-      <Input label={t.churchName} {...bind('churchName')} required autoComplete="off" />
-      <Input label={optional(t.churchNameEn)} note={t.enHint} {...bind('churchNameEn')} autoComplete="off" />
-      <div>
-        <label htmlFor={`${id}-country`} style={selLabel}>{t.country}</label>
-        <select id={`${id}-country`} required value={profile.country} onChange={e => set({ country: e.target.value })} style={sel}>
-          <option value="" disabled>{t.choose}</option>
-          {countryList.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
-        </select>
+      <div style={pair}>
+        <Input label={t.churchName} {...bind('churchName')} required autoComplete="off" />
+        <Input label={optional(t.churchNameEn)} {...bind('churchNameEn')} autoComplete="off" />
       </div>
-      <Input label={t.city} {...bind('city')} required />
-      <Input label={optional(t.diocese)} {...bind('diocese')} list={`${id}-dioceses`} autoComplete="off" />
-      <datalist id={`${id}-dioceses`}>{dioceses(profile.country).map(d => <option key={d} value={d} />)}</datalist>
+      <div style={pair}>
+        <div>
+          <label htmlFor={`${id}-country`} style={selLabel}>{t.country}</label>
+          <select id={`${id}-country`} required value={profile.country} onChange={e => set({ country: e.target.value })} style={sel}>
+            <option value="" disabled>{t.choose}</option>
+            {countryList.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+          </select>
+        </div>
+        <Input label={t.city} {...bind('city')} required />
+      </div>
 
-      <h2 style={{ ...h2, marginTop: 6 }}>{t.slides}</h2>
-      <Input label={optional(t.archbishop)} {...bind('archbishop')} autoComplete="off" />
-      <Input label={optional(t.archbishopEn)} {...bind('archbishopEn')} autoComplete="off" />
+      <h2 style={{ ...h2, marginTop: 6 }}>{t.optionalPart}</h2>
+      <Input label={t.diocese} {...bind('diocese')} list={`${id}-dioceses`} autoComplete="off" />
+      <datalist id={`${id}-dioceses`}>{dioceses(profile.country).map(d => <option key={d} value={d} />)}</datalist>
+      <div style={pair}>
+        <Input label={t.archbishop} {...bind('archbishop')} autoComplete="off" />
+        <Input label={t.archbishopEn} {...bind('archbishopEn')} autoComplete="off" />
+      </div>
       <div>
         <label htmlFor={`${id}-prayer`} style={selLabel}>{t.prayerCountry}</label>
         <select id={`${id}-prayer`} value={profile.prayerCountry} onChange={e => set({ prayerCountry: e.target.value as Country })} style={sel}>
           {COUNTRIES.map(c => <option key={c} value={c}>{T[uiLang].countryNames[c]}</option>)}
         </select>
       </div>
-      <Input label={optional(t.patriarch)} note={t.patriarchHint} {...bind('patriarch')} autoComplete="off" />
-      <Input label={optional(t.patriarchEn)} {...bind('patriarchEn')} autoComplete="off" />
+      {/* The placeholders are the names the slides use while these are empty. */}
+      <div style={pair}>
+        <Input label={t.patriarch} placeholder={patriarch.Lang2} {...bind('patriarch')} autoComplete="off" />
+        <Input label={t.patriarchEn} placeholder={patriarch.Lang4} {...bind('patriarchEn')} autoComplete="off" />
+      </div>
 
       <div role="group" aria-labelledby={`${id}-langs`}>
         <span id={`${id}-langs`} style={selLabel}>{t.languages}</span>
