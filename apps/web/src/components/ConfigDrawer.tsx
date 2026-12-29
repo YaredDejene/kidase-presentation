@@ -104,18 +104,10 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
             </details>
           </div>
 
-          {/* What is prayed: each setting comes before the ones it affects */}
+          {/* What is prayed */}
           <div>
             <h3 style={{ ...h3, marginBottom: 10 }}>{p.t.serviceDate}</h3>
             <DatePicker value={p.gregDate} onChange={p.onGreg} uiLang={p.uiLang} />
-          </div>
-
-          <div onClick={p.toggleMehella} style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
-            <div style={{ flex: 1 }}>
-              <h3 style={h3}>{p.t.mehella}</h3>
-              <p style={{ ...sub, margin: 0 }}>{p.t.mehellaSub}</p>
-            </div>
-            <div style={switchTrack(p.isMehella)}><span style={switchKnob(p.isMehella)} /></div>
           </div>
 
           {p.lines && p.lines.length > 1 && (
@@ -152,6 +144,14 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
             <select value={p.country} onChange={e => p.setCountry(e.target.value as Country)} style={{ ...sel, width: '100%' }}>
               {COUNTRIES.map(c => <option key={c} value={c}>{p.t.countryNames[c]}</option>)}
             </select>
+          </div>
+
+          <div onClick={p.toggleMehella} style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
+            <div style={{ flex: 1 }}>
+              <h3 style={h3}>{p.t.mehella}</h3>
+              <p style={{ ...sub, margin: 0 }}>{p.t.mehellaSub}</p>
+            </div>
+            <div style={switchTrack(p.isMehella)}><span style={switchKnob(p.isMehella)} /></div>
           </div>
         </div>
 
