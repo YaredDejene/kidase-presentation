@@ -138,6 +138,8 @@ const defaultSlots = (payload: RenderPayload) => payload.languages.filter(l => l
 
 export const App: React.FC = () => {
   const isMobile = useMediaQuery(MOBILE_QUERY);
+  // The bottom bar has no room for the Project label on most phones.
+  const isNarrow = useMediaQuery('(max-width: 430px)');
   const [theme, setTheme] = useState<ThemeName>(PREFS.theme ?? 'dark');
   const [uiLang, setUiLang] = useState<UiLang>(PREFS.ui ?? 'en');
   const [defaultId, setDefaultId] = useState<string>('');
@@ -494,8 +496,8 @@ export const App: React.FC = () => {
   );
 
   const projectBtn = (
-    <button className="accent-btn" onClick={toggleFullscreen} title={`${t.project} (F)`} style={{ height: isMobile ? 40 : 36, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 7, borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, flexShrink: 0 }}>
-      <I.Project /> {t.project}
+    <button className="accent-btn" onClick={toggleFullscreen} title={`${t.project} (F)`} aria-label={t.project} style={{ height: isMobile ? 40 : 36, padding: isNarrow ? '0 12px' : '0 14px', display: 'flex', alignItems: 'center', gap: 7, borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, flexShrink: 0 }}>
+      <I.Project /> {!isNarrow && t.project}
     </button>
   );
   type MenuItem = { label: string; icon: React.ReactNode; run: () => void };
@@ -634,7 +636,7 @@ export const App: React.FC = () => {
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2, padding: '6px 8px', paddingBottom: 'calc(6px + env(safe-area-inset-bottom))', borderTop: liturgyInfo ? 'none' : '1px solid var(--border)', background: 'var(--surface)', flexShrink: 0 }}>
             <button className="ic" onClick={() => setRailOpen(v => !v)} title={t.toggleThumbs} style={mobileBtn}><I.Layout /></button>
             <button className="ic" onClick={prev} title={t.prevSlide} style={mobileBtn}><I.ChevronLeft /></button>
-            <span style={{ fontSize: 13, color: 'var(--text)', minWidth: 52, textAlign: 'center', fontWeight: 500 }}>{slideCount ? slideIndex + 1 : 0} / {slideCount}</span>
+            <span style={{ whiteSpace: 'nowrap', fontSize: 13, color: 'var(--text)', minWidth: 52, textAlign: 'center', fontWeight: 500 }}>{slideCount ? slideIndex + 1 : 0} / {slideCount}</span>
             <button className="ic" onClick={next} title={t.nextSlide} style={mobileBtn}><I.ChevronRight /></button>
             <div style={{ flex: 1 }} />
             <button className="ic" onClick={() => setConfigOpen(true)} title={t.settingsTip} style={mobileBtn}><I.Gear /></button>
@@ -721,5 +723,5 @@ const LazyMount: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <div ref={ref} style={{ width: '100%', height: '100%' }}>{shown && children}</div>;
 };
 
-const mobileBtn: React.CSSProperties = { ...iconBtn, width: 44, height: 44 };
+const mobileBtn: React.CSSProperties = { ...iconBtn, width: 44, height: 44, flexShrink: 1, minWidth: 36 };
 const fsBtn: React.CSSProperties = { width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, border: 'none', background: 'transparent', color: '#fff', cursor: 'pointer' };

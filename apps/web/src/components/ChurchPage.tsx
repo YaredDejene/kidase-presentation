@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { COUNTRIES, COUNTRY_VARIABLES, type ChurchProfile, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
+import { COUNTRIES, COUNTRY_VARIABLES, cleanNames, type ChurchProfile, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
 import { field, select } from '../theme';
 import { T, UiLang, langName } from '../i18n';
 import { CHURCH_T } from '../church/strings';
@@ -73,10 +73,7 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
             </div>
           ) : session ? <Profile key={session.church.id} {...shared} session={session} unsaved={unsaved?.id === session.church.id ? unsaved.profile : undefined}
             onSaved={() => setUnsaved(null)} onEnded={profile => { setUnsaved({ id: session.church.id, profile }); onSessionEnded(); }} />
-            : <>
-              {sessionEnded && <p role="alert" style={{ margin: '16px 0 0', fontSize: 14, fontWeight: 500 }}>{t.errors.unauthorized}</p>}
-              {mode === 'signup' ? <SignUp {...shared} setMode={setMode} onSession={s => { setCreated(true); onSession(s); }} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} onAdmin={onAdmin} />}
-            </>}
+            : mode === 'signup' ? <SignUp {...shared} setMode={setMode} onSession={s => { setCreated(true); onSession(s); }} /> : mode === 'forgot' ? <Forgot {...shared} setMode={setMode} /> : <SignIn {...shared} setMode={setMode} onAdmin={onAdmin} sessionEnded={sessionEnded} />}
       </main>
     </div>
   );
@@ -106,13 +103,15 @@ const Submit: React.FC<{ busy?: boolean; error?: string; label: string; danger?:
   </>
 );
 
+/** Same limit as the API. */
+const MAX_TEXT = 120;
 interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> { label: string; note?: string; value: string; onChange: (v: string) => void; isDark: boolean }
 const Input: React.FC<InputProps> = ({ label, note, value, onChange, isDark, ...rest }) => {
   const id = useId();
   return (
     <div>
       <label htmlFor={id} style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 }}>{label}</label>
-      <input id={id} maxLength={120} {...rest} aria-describedby={note ? `${id}-note` : undefined} value={value} onChange={e => onChange(e.target.value)} style={{ ...field(isDark), width: '100%', height: 42 }} />
+      <input id={id} maxLength={MAX_TEXT} {...rest} aria-describedby={note ? `${id}-note` : undefined} value={value} onChange={e => onChange(e.target.value)} style={{ ...field(isDark), width: '100%', height: 42 }} />
       {note && <p id={`${id}-note`} style={{ ...hint, marginTop: 5 }}>{note}</p>}
     </div>
   );
@@ -120,7 +119,7 @@ const Input: React.FC<InputProps> = ({ label, note, value, onChange, isDark, ...
 const NewPassword: React.FC<{ label: string; note: string; value: string; onChange: (v: string) => void; isDark: boolean; required?: boolean }> = p =>
   <Input {...p} type="password" autoComplete="new-password" minLength={8} maxLength={128} />;
 
-const SignIn: React.FC<WithMode & { onAdmin: (token: string) => void }> = ({ uiLang, isDark, onSession, onAdmin, setMode }) => {
+const SignIn: React.FC<WithMode & { onAdmin: (token: string) => void; sessionEnded: boolean }> = ({ uiLang, isDark, onSession, onAdmin, sessionEnded, setMode }) => {
   const t = CHURCH_T[uiLang];
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -130,6 +129,8 @@ const SignIn: React.FC<WithMode & { onAdmin: (token: string) => void }> = ({ uiL
       const res = await api.signIn(login, password);
       if ('admin' in res) onAdmin(res.admin); else onSession(res);
     })}>
+      {/* Gone after the first try, whose own answer matters more. */}
+      {sessionEnded && !busy && !error && <p role="alert" style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>{t.errors.unauthorized}</p>}
       <Input label={t.login} value={login} onChange={setLogin} isDark={isDark} required autoComplete="username" autoCapitalize="none" maxLength={254} />
       <Input label={t.password} value={password} onChange={setPassword} isDark={isDark} required type="password" autoComplete="current-password" maxLength={128} />
       <Submit busy={busy} error={error} label={t.signIn} />
@@ -193,7 +194,11 @@ const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
   });
   const progress = <p ref={heading} tabIndex={-1} style={{ ...hint, outline: 'none' }}>{t.step(step)}</p>;
   return step === 1 ? (
-    <Form key="login" onSubmit={() => { clear(); goTo(2); }}>
+    <Form key="login" onSubmit={() => run(async () => {
+      const checked = cleanNames(names);
+      if (typeof checked === 'string') throw new Error(checked);
+      goTo(2);
+    })}>
       {progress}
       <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
       <NewPassword label={t.password} note={t.passwordHint} value={password} onChange={setPassword} isDark={isDark} required />
@@ -288,10 +293,10 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
   const countryList = useMemo(() => countries(uiLang), [uiLang]);
   const set = (patch: Partial<ChurchProfile>) => setProfile({ ...profile, ...patch });
   type TextKey = 'churchName' | 'churchNameEn' | 'archbishop' | 'archbishopEn' | 'patriarch' | 'patriarchEn' | 'city' | 'diocese';
-  const bind = (key: TextKey) => ({ value: profile[key] ?? '', onChange: (v: string) => set({ [key]: v }), isDark });
+  const bind = (key: TextKey) => ({ value: profile[key] ?? '', onChange: (v: string) => set({ [key]: v }), isDark, note: (profile[key]?.length ?? 0) >= MAX_TEXT ? t.full(MAX_TEXT) : undefined });
   const sel = { ...select(isDark), width: '100%', height: 42 };
   const selLabel: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 };
-  const optional = (label: string) => (label.endsWith(')') ? `${label.slice(0, -1)}, ${t.optional})` : `${label} (${t.optional})`);
+  const optional = (label: string) => (label.endsWith(')') ? `${label.slice(0, -1)}${uiLang === 'en' ? ', ' : '፣ '}${t.optional})` : `${label} (${t.optional})`);
 
   const patriarch = COUNTRY_VARIABLES[profile.prayerCountry]['@PATRIARCH_NAME'];
   const picked = profile.languages;
@@ -305,9 +310,10 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
 
   return (
     <>
+      {/* The placeholders are the names the slides use while a field is empty. */}
       <div style={pair}>
         <Input label={t.churchName} {...bind('churchName')} required autoComplete="off" />
-        <Input label={optional(t.churchNameEn)} {...bind('churchNameEn')} autoComplete="off" />
+        <Input label={optional(t.churchNameEn)} placeholder={profile.churchName} {...bind('churchNameEn')} autoComplete="off" />
       </div>
       <div style={pair}>
         <div>
@@ -324,8 +330,8 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
       <Input label={t.diocese} {...bind('diocese')} list={`${id}-dioceses`} autoComplete="off" />
       <datalist id={`${id}-dioceses`}>{dioceses(profile.country).map(d => <option key={d} value={d} />)}</datalist>
       <div style={pair}>
-        <Input label={t.archbishop} {...bind('archbishop')} autoComplete="off" />
-        <Input label={t.archbishopEn} {...bind('archbishopEn')} autoComplete="off" />
+        <Input label={t.archbishop} placeholder={profile.archbishopEn} {...bind('archbishop')} autoComplete="off" />
+        <Input label={t.archbishopEn} placeholder={profile.archbishop} {...bind('archbishopEn')} autoComplete="off" />
       </div>
       <div>
         <label htmlFor={`${id}-prayer`} style={selLabel}>{t.prayerCountry}</label>
@@ -333,7 +339,6 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
           {COUNTRIES.map(c => <option key={c} value={c}>{T[uiLang].countryNames[c]}</option>)}
         </select>
       </div>
-      {/* The placeholders are the names the slides use while these are empty. */}
       <div style={pair}>
         <Input label={t.patriarch} placeholder={patriarch.Lang2} {...bind('patriarch')} autoComplete="off" />
         <Input label={t.patriarchEn} placeholder={patriarch.Lang4} {...bind('patriarchEn')} autoComplete="off" />
