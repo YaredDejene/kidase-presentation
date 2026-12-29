@@ -13,7 +13,7 @@
 :   kidase.org shows five languages at most. Switch one off first.
 
 **I want the menus in Amharic or Tigrinya.**
-:   Open **Settings** and change **Interface language** under **App**.
+:   Open **Settings** and press **English**, **አማርኛ** or **ትግርኛ** at the top.
 
 **The readings differ from what our priest announced.**
 :   Check **Service date**, then the **Option** badge. Your parish may follow option 2. For a supplication service, turn on **Mehella**.

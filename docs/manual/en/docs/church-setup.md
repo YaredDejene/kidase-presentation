@@ -12,7 +12,7 @@ Set up the slides before the service starts. You need a computer connected to th
 
 4. If the top bar shows a badge such as **Option 1&#47;2**, the date has more than one celebration. Under **Gitsawe for this date**, pick the one your priest will celebrate. [The Option badge](#option) below explains it.
 
-5. Under **Languages**, switch on the languages your congregation reads, up to five.
+5. Under **Slide languages**, switch on the languages your congregation reads, up to five.
 
 6. Under **Country**, choose **Ethiopia**, **Eritrea** or **Ethiopia and Eritrea**. The prayers name the patriarch and country you pick here.
 

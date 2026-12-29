@@ -309,6 +309,8 @@ export const App: React.FC = () => {
       if (configOpen) { if (e.key === 'Escape') setConfigOpen(false); return; }
       if (exportOpen) { if (e.key === 'Escape') setExportOpen(false); return; }
       if (infoOpen && e.key === 'Escape') { setInfoOpen(false); return; }
+      // On the error screen Space belongs to the Retry button. Elsewhere it always turns the page, also with a button focused.
+      if (e.key === ' ' && error && !fullscreen) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); next(); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
       else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
@@ -317,7 +319,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, helpOpen, configOpen, exportOpen, infoOpen, fullscreen, next, prev, toggleFullscreen, exitProjection]);
+  }, [screen, helpOpen, configOpen, exportOpen, infoOpen, fullscreen, error, next, prev, toggleFullscreen, exitProjection]);
 
   const capacity = render ? languageCapacity(render) : 0;
   const toggleLang = (slot: LangSlot) => setActiveSlots(prev =>

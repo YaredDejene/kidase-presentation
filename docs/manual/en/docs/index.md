@@ -34,7 +34,7 @@ You need a web browser and nothing else. kidase.org asks for no account and no i
 
     ---
 
-    Service date, options, Mehella, languages, country and interface language.
+    Interface language, slide languages, service date, options, country and Mehella.
 
     [All settings](settings.md)
 

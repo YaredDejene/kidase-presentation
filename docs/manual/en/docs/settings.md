@@ -4,7 +4,23 @@ Click the gear button, **Settings (date & languages)**, to open **Settings**. Th
 
 ![Settings](img/settings.jpg)
 
-## Service
+**Interface language**
+:   The buttons at the top: **English**, **አማርኛ** or **ትግርኛ**. They change the menus only; the slides keep the languages you choose below.
+
+**Slide languages**
+:   Up to five at a time. Each language keeps its own color on the slides:
+
+    | Language | On the slide | Color |
+    |---|---|---|
+    | Geez | <span class="slide-chip" style="color:#FFFFFF">ግዕዝ</span> | white `#FFFFFF` |
+    | Amharic | <span class="slide-chip" style="color:#FFFF00">አማርኛ</span> | yellow `#FFFF00` |
+    | Tigrigna | <span class="slide-chip" style="color:#00FF00">ትግርኛ</span> | green `#00FF00` |
+    | English | <span class="slide-chip" style="color:#00BFFF">English</span> | sky blue `#00BFFF` |
+    | Afaan Oromoo | <span class="slide-chip" style="color:#FFA500">Afaan Oromoo</span> | orange `#FFA500` |
+    | Kinyarwanda | <span class="slide-chip" style="color:#7FFFD4">Kinyarwanda</span> | aquamarine `#7FFFD4` |
+    | Swedish | <span class="slide-chip" style="color:#F0E68C">Svenska</span> | khaki `#F0E68C` |
+
+    Once five languages are on, kidase.org greys out the rest. Switch one off to free a place.
 
 **Service date**
 :   The day whose readings and slides you want. The top bar shows it in both calendars, for example *Hidar 20, 2019 · 2026-11-29*.
@@ -20,33 +36,11 @@ Click the gear button, **Settings (date & languages)**, to open **Settings**. Th
 **Gitsawe readings**
 :   Appears only when the day's Gitsawe lists more than one reference for a reading. For each such reading, pick the reference to use.
 
-**Mehella**
-:   Replaces the day's regular Gitsawe with the readings and anaphora for a day of supplication (ምህላ). Turn it on for a Mehella service.
-
-## On the slides
-
-**Languages**
-:   Up to five at a time. Each language keeps its own color on the slides:
-
-    | Language | On the slide | Color |
-    |---|---|---|
-    | Geez | <span class="slide-chip" style="color:#FFFFFF">ግዕዝ</span> | white `#FFFFFF` |
-    | Amharic | <span class="slide-chip" style="color:#FFFF00">አማርኛ</span> | yellow `#FFFF00` |
-    | Tigrigna | <span class="slide-chip" style="color:#00FF00">ትግርኛ</span> | green `#00FF00` |
-    | English | <span class="slide-chip" style="color:#00BFFF">English</span> | sky blue `#00BFFF` |
-    | Afaan Oromoo | <span class="slide-chip" style="color:#FFA500">Afaan Oromoo</span> | orange `#FFA500` |
-    | Kinyarwanda | <span class="slide-chip" style="color:#7FFFD4">Kinyarwanda</span> | aquamarine `#7FFFD4` |
-    | Swedish | <span class="slide-chip" style="color:#F0E68C">Svenska</span> | khaki `#F0E68C` |
-
-    Once five languages are on, kidase.org greys out the rest. Switch one off to free a place.
-
 **Country**
 :   Picks the patriarch and country named in the prayers: **Ethiopia**, **Eritrea**, or **Ethiopia and Eritrea**.
 
-## App
-
-**Interface language**
-:   Language of the buttons and menus: **English**, **አማርኛ** or **ትግርኛ**. The slides keep the languages you chose above.
+**Mehella**
+:   Replaces the day's regular Gitsawe with the readings and anaphora for a day of supplication (ምህላ). Turn it on for a Mehella service.
 
 ## Copy share link
 
