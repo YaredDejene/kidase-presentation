@@ -51,7 +51,7 @@ export const ExportDialog: React.FC<Props> = ({ t, onClose, payload, languages }
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 22px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Download size={18} color="var(--accent)" />
-            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0, color: 'var(--text)' }}>{t.exportTitle}</h2>
+            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0, color: 'var(--text)' }}>{t.exportTip}</h2>
           </div>
           <button className="ic" onClick={onClose} style={iconBtn}><Close /></button>
         </div>

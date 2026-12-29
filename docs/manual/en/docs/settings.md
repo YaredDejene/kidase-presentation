@@ -1,31 +1,13 @@
 # Settings
 
-Click the gear button, **Settings (date & languages)**, to open **Presentation settings**. The **Option** badge next to the date opens the same panel.
+Click the gear button, **Settings (date & languages)**, to open **Settings**. The **Option** badge next to the date opens the same panel.
 
-![Presentation settings](img/settings.jpg)
+![Settings](img/settings.jpg)
 
-## Service
+**Interface language**
+:   The buttons at the top: **English**, **አማርኛ** or **ትግርኛ**. They change the menus only; the slides keep the languages you choose below.
 
-**Service date**
-:   The day whose readings and slides you want. The top bar shows it in both calendars, for example *Hidar 20, 2019 · 2026-11-29*.
-
-**Options**
-:   Other celebrations that fall on the same date. Each option names the occasion and its anaphora:
-
-    - ፫ኛ እሑድ ዘአስተምህሮ · መዝሙር አምላክ ፍጹም በሀላዌሁ ። · ዘእግዚእነ
-    - ህዳር 20 · ዘእግዝእትነ
-
-    The badge **Option 1&#47;2** in the top bar means you are on option 1 of 2. Picking another option changes the readings and the anaphora.
-
-**Gitsawe readings**
-:   Appears only when the day's Gitsawe lists more than one reference for a reading. For each such reading, pick the reference to use.
-
-**Mehella mode**
-:   Replaces the day's regular Gitsawe with the readings and anaphora for a day of supplication (ምህላ). Turn it on for a Mehella service.
-
-## On the slides
-
-**Languages**
+**Slide languages**
 :   Up to five at a time. Each language keeps its own color on the slides:
 
     | Language | On the slide | Color |
@@ -40,13 +22,25 @@ Click the gear button, **Settings (date & languages)**, to open **Presentation s
 
     Once five languages are on, kidase.org greys out the rest. Switch one off to free a place.
 
+**Service date**
+:   The day whose readings and slides you want. The top bar shows it in both calendars, for example *Hidar 20, 2019 · 2026-11-29*.
+
+**Gitsawe for this date**
+:   Other celebrations that fall on the same date. Each option names the occasion and its anaphora:
+
+    - ፫ኛ እሑድ ዘአስተምህሮ · መዝሙር አምላክ ፍጹም በሀላዌሁ ። · ዘእግዚእነ
+    - ህዳር 20 · ዘእግዝእትነ
+
+    The badge **Option 1&#47;2** in the top bar means you are on option 1 of 2. Picking another option changes the readings and the anaphora.
+
+**Gitsawe readings**
+:   Appears only when the day's Gitsawe lists more than one reference for a reading. For each such reading, pick the reference to use.
+
 **Country**
 :   Picks the patriarch and country named in the prayers: **Ethiopia**, **Eritrea**, or **Ethiopia and Eritrea**.
 
-## App
-
-**Interface language**
-:   Language of the buttons and menus: **English**, **አማርኛ** or **ትግርኛ**. The slides keep the languages you chose above.
+**Mehella**
+:   Replaces the day's regular Gitsawe with the readings and anaphora for a day of supplication (ምህላ). Turn it on for a Mehella service.
 
 ## Copy share link
 

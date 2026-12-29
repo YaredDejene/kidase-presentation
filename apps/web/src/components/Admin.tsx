@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { field } from '../theme';
 import * as I from '../icons';
-import { downloadBackup, restoreBackup, fetchLineOverlaps, LineOverlap, RestoreResult } from '../admin/adminApi';
+import { downloadBackup, restoreBackup, fetchLineOverlaps, LineOverlap } from '../admin/adminApi';
 import { AdminChurches } from './AdminChurches';
 
 interface Props {
@@ -28,14 +28,13 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, is
   };
 
   const onPickRestore = async (file: File) => {
-    if (!window.confirm('Restore replaces ALL current data with the backup. Continue?')) return;
+    if (!window.confirm('This replaces all content with the backup, including templates, variables and rules. Church accounts stay. Continue?')) return;
     setStatus('restoring'); setMessage('');
     try {
       const data = JSON.parse(await file.text());
-      const res: RestoreResult = await restoreBackup(token, data);
-      const total = Object.values(res.counts).reduce((a, b) => a + b, 0);
+      const { counts } = await restoreBackup(token, data);
       setStatus('done');
-      setMessage(`Restored ${total} records across ${Object.keys(res.counts).length} collections (content v${res.contentVersion}).`);
+      setMessage(`Backup restored: ${counts.presentations} presentations, ${counts.slides} slides.`);
     } catch (e) {
       setStatus('error'); setMessage((e as Error).message);
       if (/sign in/i.test((e as Error).message)) onExpired();
@@ -57,7 +56,6 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, is
 
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <aside style={{ width: 230, flexShrink: 0, borderRight: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', padding: '18px 14px' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--muted)', padding: '6px 10px 16px' }}>Admin</div>
           <button onClick={() => setTab('data')} aria-current={tab === 'data' ? 'page' : undefined} style={tabBtn(tab === 'data')}><I.Database /> Data &amp; backup</button>
           <button onClick={() => setTab('churches')} aria-current={tab === 'churches' ? 'page' : undefined} style={tabBtn(tab === 'churches')}><I.Users /> Churches</button>
           <div style={{ flex: 1 }} />
@@ -68,11 +66,9 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, is
           <div style={{ maxWidth: 620, margin: '0 auto', padding: '34px 34px 90px' }}>
             {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} /> : (<>
             <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Data &amp; backup</h1>
-            <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Download a full backup of the dataset or restore it from a <code>.kidase</code> file. Restoring replaces all data.</p>
+            <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Backups hold all content, including templates, variables and rules, but no church accounts.</p>
 
             <section style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 24 }}>
-              <h3 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 4px', color: 'var(--text)' }}>Backup &amp; restore</h3>
-              <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 18px' }}>Backups include all liturgies, slides, gitsawes, verses and settings.</p>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button className="outline-btn" onClick={doBackup} disabled={status === 'backing' || status === 'restoring'} style={dataBtn}><I.Download size={16} /> {status === 'backing' ? 'Preparing…' : 'Download backup'}</button>
                 <button className="outline-btn" onClick={() => fileRef.current?.click()} disabled={status === 'backing' || status === 'restoring'} style={dataBtn}><I.Refresh size={16} /> {status === 'restoring' ? 'Restoring…' : 'Restore'}</button>
@@ -124,7 +120,7 @@ const LineOverlaps: React.FC<{ token: string; onSignOut: () => void; isDark: boo
   return (
     <section style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 24, marginTop: 20 }}>
       <h3 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 4px', color: 'var(--text)' }}>Overlapping gitsawe lines</h3>
-      <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 18px' }}>Dates where more than one line's rules match. The first line is used unless the viewer picks another. At most 400 days.</p>
+      <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 18px' }}>Dates that match more than one gitsawe line. Slides use the first. Check up to 400 days at a time.</p>
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <label style={{ flex: 1 }}><span style={lbl}>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} style={{ ...fld, width: '100%' }} /></label>
         <label style={{ flex: 1 }}><span style={lbl}>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} style={{ ...fld, width: '100%' }} /></label>

@@ -6,13 +6,13 @@ Set up the slides before the service starts. You need a computer connected to th
 
 2. Click the gear button, **Settings (date & languages)**, in the top right corner.
 
-    ![Presentation settings](img/settings.jpg)
+    ![Settings](img/settings.jpg)
 
 3. Under **Service date**, check the day. kidase.org opens on today's date, so you change it only when you prepare ahead.
 
-4. If the top bar shows a badge such as **Option 1&#47;2**, the date has more than one celebration. Under **Options**, pick the one your priest will celebrate. [The Option badge](#option) below explains it.
+4. If the top bar shows a badge such as **Option 1&#47;2**, the date has more than one celebration. Under **Gitsawe for this date**, pick the one your priest will celebrate. [The Option badge](#option) below explains it.
 
-5. Under **Languages**, switch on the languages your congregation reads, up to five.
+5. Under **Slide languages**, switch on the languages your congregation reads, up to five.
 
 6. Under **Country**, choose **Ethiopia**, **Eritrea** or **Ethiopia and Eritrea**. The prayers name the patriarch and country you pick here.
 
@@ -33,4 +33,4 @@ On 29 November 2026 (Hidar 20, 2019), for example:
 - Option 1: ፫ኛ እሑድ ዘአስተምህሮ, with the anaphora ዘእግዚእነ
 - Option 2: ህዳር 20, with the anaphora ዘእግዝእትነ
 
-Each option brings its own readings and anaphora. Click the badge to open the settings and pick one under **Options**. Ask your priest which one your parish follows.
+Each option brings its own readings and anaphora. Click the badge to open the settings and pick one under **Gitsawe for this date**. Ask your priest which one your parish follows.

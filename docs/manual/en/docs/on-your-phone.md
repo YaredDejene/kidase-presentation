@@ -12,7 +12,7 @@ On a phone the buttons sit in a bar along the bottom of the screen:
 | ‹ *1 / 617* › | Moves one slide back or forward and shows where you are |
 | Gear | Opens the settings |
 | **Project** | Shows the slide on the whole screen |
-| ⋯ | **Liturgical context**, **Download** and **Dark theme** |
+| ⋯ | **About this service**, **Download PDF** and **Dark theme** |
 | Person (top right) | Opens **Sign in**, or your church profile |
 
 On a computer the same buttons sit in the top right corner.
@@ -31,7 +31,7 @@ The first slide lists the day's five readings with their references:
 
 Under the readings you see the occasion (for example ፫ኛ እሑድ ዘአስተምህሮ) and the opening words of the day's hymn.
 
-For the full text, open **⋯** → **Liturgical context** (on a computer, the ⓘ button or the ++i++ key). The panel lists the date, the feast, the Kidase type and each reading. Tap a reading to jump to its slides and read it in your languages.
+For the full text, open **⋯** → **About this service** (on a computer, the ⓘ button or the ++i++ key). The panel lists the date, the feast, the Kidase type and each reading. Tap a reading to jump to its slides and read it in your languages.
 
 ## Look ahead to another day
 

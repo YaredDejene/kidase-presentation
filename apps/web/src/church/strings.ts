@@ -1,7 +1,7 @@
 import type { UiLang } from '../i18n';
 
 const en = {
-  back: 'Back to viewer', title: 'Church profile',
+  back: 'Back to viewer',
   signIn: 'Sign in', signUp: 'Create profile', signOut: 'Sign out', newHere: 'Create a church profile', haveOne: 'Already have a profile? Sign in',
   step: (n: number) => `Step ${n} of 2`, next: 'Continue', previous: 'Back to step 1',
   created: 'Profile created', createdSub: 'You are signed in, and the slides now use your church details.', openSlides: 'Open the slides', editProfile: 'Edit profile',
@@ -29,7 +29,7 @@ const en = {
 export type ChurchStrings = typeof en;
 
 const am: ChurchStrings = {
-  back: 'ወደ ስላይዶች ተመለስ', title: 'የቤተ ክርስቲያን መገለጫ',
+  back: 'ወደ ስላይዶች ተመለስ',
   signIn: 'ግባ', signUp: 'መገለጫ ፍጠር', signOut: 'ውጣ', newHere: 'የቤተ ክርስቲያን መገለጫ ይፍጠሩ', haveOne: 'መገለጫ አለዎት? ይግቡ',
   step: n => `ደረጃ ${n} ከ2`, next: 'ቀጥል', previous: 'ወደ ደረጃ 1 ተመለስ',
   created: 'መገለጫው ተፈጥሯል', createdSub: 'ገብተዋል፤ ስላይዶቹም የቤተ ክርስቲያንዎን መረጃ ይጠቀማሉ።', openSlides: 'ስላይዶቹን ክፈት', editProfile: 'መገለጫውን አስተካክል',
@@ -56,7 +56,7 @@ const am: ChurchStrings = {
 };
 
 const ti: ChurchStrings = {
-  back: 'ናብ ስላይዳት ተመለስ', title: 'መግለጺ ቤተ ክርስቲያን',
+  back: 'ናብ ስላይዳት ተመለስ',
   signIn: 'እቶ', signUp: 'መግለጺ ፍጠር', signOut: 'ውጻእ', newHere: 'መግለጺ ቤተ ክርስቲያን ፍጠሩ', haveOne: 'መግለጺ ኣለኩም? እተዉ',
   step: n => `ደረጃ ${n} ካብ 2`, next: 'ቀጽል', previous: 'ናብ ደረጃ 1 ተመለስ',
   created: 'መግለጺ ተፈጢሩ', createdSub: 'ኣቲኹም ኣለኹም፤ እቶም ስላይዳት ድማ ሓበሬታ ቤተ ክርስቲያንኩም ይጥቀሙ።', openSlides: 'ስላይዳት ክፈት', editProfile: 'መግለጺ ኣስተኻኽል',

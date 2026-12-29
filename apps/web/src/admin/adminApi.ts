@@ -25,7 +25,7 @@ export async function restoreBackup(token: string, data: unknown): Promise<Resto
     body: JSON.stringify(data),
   });
   if (res.status === 401) throw new Error('Session expired, sign in again.');
-  if (!res.ok) throw new Error(`Restore failed (${res.status})`);
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `Restore failed (${res.status})`);
   return res.json();
 }
 

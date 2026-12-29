@@ -60,7 +60,7 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
           <button className="outline-btn" onClick={onBack} style={outline}><I.ChevronLeft size={15} /> {t.back}</button>
           {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); setCreated(false); onSession(null); }} style={outline}><I.LogOut /> {t.signOut}</button>}
         </div>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : mode === 'signup' ? t.newHere : t.title}</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : mode === 'signup' ? t.newHere : mode === 'forgot' ? t.forgotTitle : t.resetTitle}</h1>
         {mode === 'reset'
           ? <Reset {...shared} token={resetToken!} onDone={s => { onSession(s); setMode('signin'); }} setMode={setMode} />
           : session && created ? (
@@ -146,7 +146,6 @@ const Forgot: React.FC<WithMode> = ({ uiLang, isDark, setMode }) => {
   const { busy, done, error, run } = useAction(uiLang);
   return (
     <Form onSubmit={() => run(() => api.forgotPassword(email))}>
-      <h2 style={h2}>{t.forgotTitle}</h2>
       {done ? <p role="status" style={{ ...hint, fontSize: 14, color: 'var(--text)' }}>{t.linkSent}</p> : (
         <>
           <p style={hint}>{t.forgotSub}</p>
@@ -166,7 +165,6 @@ const Reset: React.FC<WithMode & { token: string; onDone: (s: ChurchSession) => 
   const { busy, error, run } = useAction(uiLang);
   return (
     <Form onSubmit={() => run(async () => onDone(await api.resetPassword(token, password)))}>
-      <h2 style={h2}>{t.resetTitle}</h2>
       <NewPassword label={t.newPassword} note={t.passwordHint} value={password} onChange={setPassword} isDark={isDark} required />
       <Submit busy={busy} error={error} label={t.savePassword} />
       {error && <button type="button" style={linkBtn} onClick={() => setMode('forgot')}>{t.forgot}</button>}
