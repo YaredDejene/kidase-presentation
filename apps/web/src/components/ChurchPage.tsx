@@ -96,7 +96,7 @@ const Input: React.FC<InputProps> = ({ label, note, value, onChange, isDark, ...
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 }}>{label}{rest.required && ' *'}</label>
+      <label htmlFor={id} style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 }}>{label}</label>
       <input id={id} maxLength={120} {...rest} aria-describedby={note ? `${id}-note` : undefined} value={value} onChange={e => onChange(e.target.value)} style={{ ...field(isDark), width: '100%', height: 42 }} />
       {note && <p id={`${id}-note`} style={{ ...hint, marginTop: 5 }}>{note}</p>}
     </div>
@@ -112,7 +112,6 @@ const SignIn: React.FC<WithMode> = ({ uiLang, isDark, onSession, setMode }) => {
   const { busy, error, run } = useAction(uiLang);
   return (
     <Form onSubmit={() => run(async () => onSession(await api.signIn(login, password)))}>
-      <h2 style={h2}>{t.signIn}</h2>
       <Input label={t.login} value={login} onChange={setLogin} isDark={isDark} required autoComplete="username" autoCapitalize="none" maxLength={254} />
       <Input label={t.password} value={password} onChange={setPassword} isDark={isDark} required type="password" autoComplete="current-password" maxLength={128} />
       <Submit busy={busy} error={error} label={t.signIn} />
@@ -297,7 +296,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
       <Input label={t.churchName} {...bind('churchName')} required autoComplete="off" />
       <Input label={optional(t.churchNameEn)} note={t.enHint} {...bind('churchNameEn')} autoComplete="off" />
       <div>
-        <label htmlFor={`${id}-country`} style={selLabel}>{t.country} *</label>
+        <label htmlFor={`${id}-country`} style={selLabel}>{t.country}</label>
         <select id={`${id}-country`} required value={profile.country} onChange={e => set({ country: e.target.value })} style={sel}>
           <option value="" disabled>{t.choose}</option>
           {countryList.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
