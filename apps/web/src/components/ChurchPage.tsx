@@ -281,8 +281,8 @@ const Saved: React.FC<{ show?: boolean; label: string }> = ({ show, label }) =>
 const NameFields: React.FC<{ names: LoginNames; setNames: (n: LoginNames) => void; error?: NameError; uiLang: UiLang; isDark: boolean }> = ({ names, setNames, error, uiLang, isDark }) => {
   const t = CHURCH_T[uiLang];
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (error) box.current?.querySelector<HTMLInputElement>(`[name=${error.key}]`)?.focus(); }, [error]);
-  const bind = (key: keyof LoginNames) => ({ name: key, value: names[key], onChange: (v: string) => setNames({ ...names, [key]: v }), isDark, error: error?.key === key ? error.text : undefined });
+  useEffect(() => { if (error) box.current?.querySelector<HTMLInputElement>(`[data-field=${error.key}]`)?.focus(); }, [error]);
+  const bind = (key: keyof LoginNames) => ({ 'data-field': key, value: names[key], onChange: (v: string) => setNames({ ...names, [key]: v }), isDark, error: error?.key === key ? error.text : undefined });
   return (
     <div ref={box} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* First, because browsers put a saved email in the text field right above a password. */}

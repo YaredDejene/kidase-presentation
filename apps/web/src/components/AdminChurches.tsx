@@ -18,7 +18,7 @@ function matches(c: AdminChurch, query: string): boolean {
   const p = c.profile;
   const text = [p.churchName, p.churchNameEn, p.priest, p.priestEn, place(c), c.email, c.phone, c.username].join('\n').toLowerCase();
   // Phone numbers are stored with the country code and without spaces, so 070-123 has to find +4670123.
-  const digits = q.replace(/[\s()+-]/g, '').replace(/^0+/, '');
+  const digits = q.replace(/\(0\)/g, '').replace(/[^\p{L}\d@]/gu, '').replace(/^0+/, '');
   return text.includes(q) || (/^\d+$/.test(digits) && !!c.phone?.includes(digits));
 }
 
@@ -45,6 +45,8 @@ export const AdminChurches: React.FC<{ token: string; onSignOut: () => void; isD
   // A church's page is a step in the browser history, so Back returns to the list.
   useEffect(() => {
     const follow = () => setOpenId(history.state?.church ?? null);
+    // Left over from before a reload; the list is what shows now.
+    if (history.state?.church) history.replaceState(null, '');
     window.addEventListener('popstate', follow);
     return () => { window.removeEventListener('popstate', follow); if (history.state?.church) history.back(); };
   }, []);

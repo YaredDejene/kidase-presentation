@@ -22,7 +22,7 @@ describe('fillChurchNames', () => {
   it('gives guests exactly what the server writes without keepNames', async () => {
     for (const country of COUNTRIES) {
       const server = await service().render({ ...args, country });
-      const kept = await service().render({ ...args, country, keepNames: true, keepCountry: true });
+      const kept = await service().render({ ...args, country, keepNames: true, keepExtras: true });
       expect(kept.slides[0].block.Lang1).toBe(text);
       expect(fillChurchNames(kept.slides, country)).toEqual(server.slides);
       expect(server.slides[0].block.Lang2).toMatch(/, _____$/);
@@ -60,8 +60,13 @@ describe('fillChurchNames', () => {
     expect(dollar.block.Lang2).toContain("a$&b$$c$', ");
   });
 
+  it('fills the priest and country on the server for older viewers', async () => {
+    const [slide] = (await service().render({ ...args, country: 'et', keepNames: true })).slides;
+    expect(slide.block.Lang4).toBe('@CHURCH_NAME, @ARCHBISHOP_NAME, @PATRIARCH_NAME, Ethiopia, _____');
+  });
+
   it('names the priest and one more country', async () => {
-    const kept = await service().render({ ...args, country: 'et', keepNames: true, keepCountry: true });
+    const kept = await service().render({ ...args, country: 'et', keepNames: true, keepExtras: true });
     const end = (country: 'et' | 'er' | 'both', slot: 'Lang2' | 'Lang4' | 'Lang7') =>
       fillChurchNames(kept.slides, country, { ...profile, priest: 'ቀሲስ ዮሐንስ', priestEn: 'Fr John', extraCountry: 'SE' })[0].block[slot];
     expect(end('et', 'Lang2')).toMatch(/, ኢትዮጵያ፣ ስዊድን, ቀሲስ ዮሐንስ$/);

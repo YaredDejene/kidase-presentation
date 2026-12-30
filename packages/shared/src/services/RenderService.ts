@@ -18,7 +18,7 @@ import { formatEthiopianDate } from '../domain/formatting';
 import { formatRefEn } from '../domain/bookNames';
 import { READING_FIELDS, buildTitleSlideInfo, type ReadingChoice, type TitleSlideInfo } from '../domain/titleSlide';
 import { applyCountry, type Country } from '../domain/country';
-import { COUNTRY_PLACEHOLDER, NAME_PLACEHOLDERS } from '../domain/church';
+import { EXTRA_PLACEHOLDERS, NAME_PLACEHOLDERS } from '../domain/church';
 
 export { READING_FIELDS };
 
@@ -105,10 +105,10 @@ export interface RenderArgs {
   line?: string;
   /** Swaps the patriarch and country placeholders and blanks the parish ones (public viewer). */
   country?: Country;
-  /** Leaves the church, archbishop, patriarch and priest placeholders in the text, for the viewer to fill (see fillChurchNames). */
+  /** Leaves the church, archbishop and patriarch placeholders in the text, for the viewer to fill (see fillChurchNames). */
   keepNames?: boolean;
-  /** Leaves the country placeholder in the text as well. */
-  keepCountry?: boolean;
+  /** Leaves the country and priest placeholders in the text as well. */
+  keepExtras?: boolean;
 }
 
 interface LoadedSet {
@@ -280,7 +280,7 @@ export class RenderService {
     };
   }
 
-  private async loadSet(presentationId: string, { country, keepNames, keepCountry }: Pick<RenderArgs, 'country' | 'keepNames' | 'keepCountry'>): Promise<LoadedSet | null> {
+  private async loadSet(presentationId: string, { country, keepNames, keepExtras }: Pick<RenderArgs, 'country' | 'keepNames' | 'keepExtras'>): Promise<LoadedSet | null> {
     const presentation = await this.repos.presentation.getById(presentationId);
     if (!presentation) return null;
     const [slides, template, stored] = await Promise.all([
@@ -289,7 +289,7 @@ export class RenderService {
       this.repos.variable.getByPresentationId(presentationId),
     ]);
     const variables = country ? applyCountry(stored, country) : stored;
-    const kept = [...(keepNames ? NAME_PLACEHOLDERS : []), ...(keepCountry ? [COUNTRY_PLACEHOLDER] : [])];
+    const kept = [...(keepNames ? NAME_PLACEHOLDERS : []), ...(keepExtras ? EXTRA_PLACEHOLDERS : [])];
     const textVariables = variables.filter(v => !kept.includes(v.name));
     return { presentation, slides, template, variables, textVariables };
   }

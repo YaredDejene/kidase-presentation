@@ -72,7 +72,7 @@ export async function fetchRender(
   if (isMehella) q.set('mehella', '1');
   q.set('country', country);
   q.set('names', 'keep'); // filled in the browser, see fillChurchNames
-  q.set('countryName', 'keep');
+  q.set('extraNames', 'keep');
   if (readings) q.set('readings', readings);
   if (line) q.set('line', line);
   if (limit) q.set('limit', String(limit));

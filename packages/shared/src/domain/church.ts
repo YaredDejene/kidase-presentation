@@ -29,8 +29,10 @@ export interface ChurchProfile {
 }
 
 /** Placeholders a church fills with its own names. */
-export const NAME_PLACEHOLDERS = ['@CHURCH_NAME', '@ARCHBISHOP_NAME', '@PATRIARCH_NAME', '@PRIEST_NAME'];
-export const COUNTRY_PLACEHOLDER = '@COUNTRY_NAME';
+export const NAME_PLACEHOLDERS = ['@CHURCH_NAME', '@ARCHBISHOP_NAME', '@PATRIARCH_NAME'];
+const COUNTRY = '@COUNTRY_NAME';
+/** Filled by newer viewers only, so tabs still open on an older version never get them raw. */
+export const EXTRA_PLACEHOLDERS = [COUNTRY, '@PRIEST_NAME'];
 
 interface NamedSlide {
   block: SlideBlock;
@@ -49,9 +51,9 @@ export function fillChurchNames<S extends NamedSlide>(slides: S[], country: Coun
     '@PATRIARCH_NAME': [profile.patriarch, profile.patriarchEn],
     '@PRIEST_NAME': [profile.priest, profile.priestEn],
   } : {};
-  const blank: Variable[] = [...NAME_PLACEHOLDERS, COUNTRY_PLACEHOLDER].map(name => ({ id: name, presentationId: '', name, value: '' }));
+  const blank: Variable[] = [...NAME_PLACEHOLDERS, ...EXTRA_PLACEHOLDERS].map(name => ({ id: name, presentationId: '', name, value: '' }));
   const variables = applyCountry(blank, country).map((v): Variable => {
-    if (v.name === COUNTRY_PLACEHOLDER) {
+    if (v.name === COUNTRY) {
       const names = profile?.extraCountry ? countryNamesWith(country, profile.extraCountry) : {};
       return { ...v, ...Object.fromEntries(Object.entries(names).map(([slot, value]) => [LANG_VALUE_FIELD_MAP[slot as LangSlot], value])) };
     }
