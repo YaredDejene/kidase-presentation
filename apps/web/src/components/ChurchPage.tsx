@@ -82,13 +82,21 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
 interface Shared { uiLang: UiLang; isDark: boolean; languages: OrderedLanguage[]; capacity: number; onSession: (s: ChurchSession | null) => void }
 interface WithMode extends Shared { setMode: (m: Mode) => void }
 
+/** API errors about the login details, which are on the first step of signing up. */
+const LOGIN_ERROR = /^(contact_required|invalid_(email|phone|username)|\w+_taken)$/;
+/** An error about one login field, shown at that field. */
+interface NameError { key: keyof LoginNames; text: string }
+
 /** Runs a form action, keeping its busy, done and error state. */
 function useAction(uiLang: UiLang) {
-  const [state, setState] = useState<{ busy?: boolean; done?: boolean; error?: string }>({});
+  const [state, setState] = useState<{ busy?: boolean; done?: boolean; error?: string; nameError?: NameError }>({});
   const run = async (action: () => Promise<unknown>) => {
     setState({ busy: true });
     try { await action(); setState({ done: true }); }
-    catch (e) { const { errors } = CHURCH_T[uiLang]; setState({ error: errors[(e as Error).message] ?? errors.failed }); }
+    catch (e) {
+      const { errors } = CHURCH_T[uiLang], code = (e as Error).message, text = errors[code] ?? errors.failed;
+      setState(LOGIN_ERROR.test(code) ? { nameError: { key: (/phone|username/.exec(code)?.[0] ?? 'email') as keyof LoginNames, text } } : { error: text });
+    }
   };
   return { ...state, run, clear: () => setState({}) };
 }
@@ -105,14 +113,14 @@ const Submit: React.FC<{ busy?: boolean; error?: string; label: string; danger?:
 
 /** Same limit as the API. */
 const MAX_TEXT = 120;
-interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> { label: string; note?: string; value: string; onChange: (v: string) => void; isDark: boolean }
-const Input: React.FC<InputProps> = ({ label, note, value, onChange, isDark, ...rest }) => {
+interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> { label: string; note?: string; error?: string; value: string; onChange: (v: string) => void; isDark: boolean }
+const Input: React.FC<InputProps> = ({ label, note, error, value, onChange, isDark, ...rest }) => {
   const id = useId();
   return (
     <div>
       <label htmlFor={id} style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 }}>{label}</label>
-      <input id={id} maxLength={MAX_TEXT} {...rest} aria-describedby={note ? `${id}-note` : undefined} value={value} onChange={e => onChange(e.target.value)} style={{ ...field(isDark), width: '100%', height: 42 }} />
-      {note && <p id={`${id}-note`} style={{ ...hint, marginTop: 5 }}>{note}</p>}
+      <input id={id} maxLength={MAX_TEXT} {...rest} aria-describedby={error || note ? `${id}-note` : undefined} aria-invalid={error ? true : undefined} value={value} onChange={e => onChange(e.target.value)} style={{ ...field(isDark), width: '100%', height: 42, ...(error && { borderColor: '#ef4444' }) }} />
+      {(error || note) && <p id={`${id}-note`} role={error ? 'alert' : undefined} style={{ ...hint, marginTop: 5, ...(error && { color: isDark ? '#f87171' : '#b91c1c' }) }}>{error || note}</p>}
     </div>
   );
 };
@@ -172,9 +180,6 @@ const Reset: React.FC<WithMode & { token: string; onDone: (s: ChurchSession) => 
   );
 };
 
-/** API errors about the login details, which are on the first step. */
-const LOGIN_ERROR = /^(contact_required|invalid_(email|phone|username)|\w+_taken)$/;
-
 /** Login details first, then the church profile; the account is created once both are filled in. */
 const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
   const { uiLang, isDark } = shared;
@@ -183,7 +188,7 @@ const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
   const [profile, setProfile] = useState(EMPTY);
   const [names, setNames] = useState<LoginNames>({ email: '', phone: '', username: '' });
   const [password, setPassword] = useState('');
-  const { busy, error, run, clear } = useAction(uiLang);
+  const { busy, error, nameError, run, clear } = useAction(uiLang);
   const heading = useRef<HTMLParagraphElement>(null);
   const goTo = (next: 1 | 2) => { flushSync(() => setStep(next)); heading.current?.focus(); heading.current?.scrollIntoView({ block: 'center' }); };
   const create = () => run(async () => {
@@ -198,7 +203,7 @@ const SignUp: React.FC<WithMode> = ({ setMode, onSession, ...shared }) => {
       goTo(2);
     })}>
       {progress}
-      <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
+      <NameFields names={names} setNames={setNames} error={nameError} {...{ uiLang, isDark }} />
       <NewPassword label={t.password} note={t.passwordHint} value={password} onChange={setPassword} isDark={isDark} required />
       <Submit error={error} label={t.next} />
       <button type="button" style={linkBtn} onClick={() => setMode('signin')}>{t.haveOne}</button>
@@ -253,7 +258,7 @@ const Profile: React.FC<Shared & { session: ChurchSession; unsaved?: ChurchProfi
         onSession(next); setNames(namesOf(next.church)); setPassword(''); setNewPassword('');
       }))}>
         <h2 style={h2}>{t.account}</h2>
-        <NameFields names={names} setNames={setNames} {...{ uiLang, isDark }} />
+        <NameFields names={names} setNames={setNames} error={account.nameError} {...{ uiLang, isDark }} />
         <NewPassword label={`${t.newPassword} (${t.optional})`} note={`${t.passwordHint} ${t.newPasswordHint}`} value={newPassword} onChange={setNewPassword} isDark={isDark} />
         <Input label={t.currentPassword} value={password} onChange={setPassword} isDark={isDark} required type="password" autoComplete="current-password" maxLength={128} />
         <Submit busy={account.busy} error={account.error} label={account.busy ? t.saving : t.saveAccount} />
@@ -273,15 +278,18 @@ const namesOf = (c: Church): LoginNames => ({ email: c.email ?? '', phone: c.pho
 const Saved: React.FC<{ show?: boolean; label: string }> = ({ show, label }) =>
   <div role="status" style={{ display: show ? 'flex' : 'none', alignItems: 'center', gap: 8, fontSize: 13.5 }}>{show && <><I.Check color="#10b981" /> {label}</>}</div>;
 
-const NameFields: React.FC<{ names: LoginNames; setNames: (n: LoginNames) => void; uiLang: UiLang; isDark: boolean }> = ({ names, setNames, uiLang, isDark }) => {
+const NameFields: React.FC<{ names: LoginNames; setNames: (n: LoginNames) => void; error?: NameError; uiLang: UiLang; isDark: boolean }> = ({ names, setNames, error, uiLang, isDark }) => {
   const t = CHURCH_T[uiLang];
-  const bind = (key: keyof LoginNames) => ({ value: names[key], onChange: (v: string) => setNames({ ...names, [key]: v }), isDark });
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) box.current?.querySelector<HTMLInputElement>(`[name=${error.key}]`)?.focus(); }, [error]);
+  const bind = (key: keyof LoginNames) => ({ name: key, value: names[key], onChange: (v: string) => setNames({ ...names, [key]: v }), isDark, error: error?.key === key ? error.text : undefined });
   return (
-    <>
+    <div ref={box} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* First, because browsers put a saved email in the text field right above a password. */}
+      <Input label={`${t.username} (${t.optional})`} {...bind('username')} autoComplete="off" autoCapitalize="none" maxLength={30} note={t.usernameHint} />
       <Input label={t.email} {...bind('email')} type="email" autoComplete="email" maxLength={254} required={!names.phone.trim()} />
       <Input label={t.phone} {...bind('phone')} type="tel" autoComplete="tel" maxLength={30} placeholder="+251 911 234567" note={t.phoneHint} required={!names.email.trim()} />
-      <Input label={`${t.username} (${t.optional})`} {...bind('username')} autoComplete="off" autoCapitalize="none" maxLength={30} />
-    </>
+    </div>
   );
 };
 
