@@ -13,7 +13,7 @@ export interface ChurchProfile {
   /** Overrides the patriarch that comes with `prayerCountry`. */
   patriarch?: string;
   patriarchEn?: string;
-  /** The head of the church, or the abbot of a monastery. Fills @PRIEST_NAME. */
+  /** The head of the church, or the abbot of a monastery. Fills @HEAD_NAME. */
   priest?: string;
   priestEn?: string;
   /** Where the church is, as an ISO 3166 code. Not the country named in the prayers. */
@@ -32,7 +32,7 @@ export interface ChurchProfile {
 export const NAME_PLACEHOLDERS = ['@CHURCH_NAME', '@ARCHBISHOP_NAME', '@PATRIARCH_NAME'];
 const COUNTRY = '@COUNTRY_NAME';
 /** Filled by newer viewers only, so tabs still open on an older version never get them raw. */
-export const EXTRA_PLACEHOLDERS = [COUNTRY, '@PRIEST_NAME'];
+export const EXTRA_PLACEHOLDERS = [COUNTRY, '@HEAD_NAME'];
 
 interface NamedSlide {
   block: SlideBlock;
@@ -49,7 +49,7 @@ export function fillChurchNames<S extends NamedSlide>(slides: S[], country: Coun
     '@CHURCH_NAME': [profile.churchName, profile.churchNameEn],
     '@ARCHBISHOP_NAME': [profile.archbishop, profile.archbishopEn],
     '@PATRIARCH_NAME': [profile.patriarch, profile.patriarchEn],
-    '@PRIEST_NAME': [profile.priest, profile.priestEn],
+    '@HEAD_NAME': [profile.priest, profile.priestEn],
   } : {};
   const blank: Variable[] = [...NAME_PLACEHOLDERS, ...EXTRA_PLACEHOLDERS].map(name => ({ id: name, presentationId: '', name, value: '' }));
   const variables = applyCountry(blank, country).map((v): Variable => {

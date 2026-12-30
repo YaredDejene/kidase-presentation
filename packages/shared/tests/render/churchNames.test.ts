@@ -5,7 +5,7 @@ import type { TemplateDefinition } from '../../src/domain/entities/Template';
 import type { RuleDefinition } from '../../src/domain/entities/RuleDefinition';
 import { fakeRepositories } from './fakeRepos';
 
-const text = '@CHURCH_NAME, @ARCHBISHOP_NAME, @PATRIARCH_NAME, @COUNTRY_NAME, @PRIEST_NAME';
+const text = '@CHURCH_NAME, @ARCHBISHOP_NAME, @PATRIARCH_NAME, @COUNTRY_NAME, @HEAD_NAME';
 const block = { Lang1: text, Lang2: text, Lang4: text, Lang7: text };
 const variable = (name: string) => ({ id: name, presentationId: 'p1', name, value: 'stored', valueLang1: 'stored' });
 const service = (rules: RuleDefinition[] = []) => new RenderService(fakeRepositories({

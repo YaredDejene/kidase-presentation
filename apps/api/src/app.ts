@@ -198,7 +198,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
             line: { type: 'string', maxLength: 40, description: 'lineId of another gitsawe line matching the date (see `lines` in the response); defaults to the highest-priority one' },
             limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Return only the first N slides (everything else is complete); totalSlides gives the full count' },
             names: { type: 'string', enum: ['keep'], description: 'Leave @CHURCH_NAME, @ARCHBISHOP_NAME and @PATRIARCH_NAME in the text for the viewer to fill, so every church shares one cached render' },
-            extraNames: { type: 'string', enum: ['keep'], description: 'Leave @COUNTRY_NAME and @PRIEST_NAME in the text too. Separate from `names`, whose older callers do not fill them' },
+            extraNames: { type: 'string', enum: ['keep'], description: 'Leave @COUNTRY_NAME and @HEAD_NAME in the text too. Separate from `names`, whose older callers do not fill them' },
             langs: { type: 'string', maxLength: 300, description: 'Send slide text only for these languages, by slot or name, e.g. "Lang1,Lang3" or "geez,tigrinya"; "default" for the presentation\'s own selection. Omit for every language. `includedSlots` in the response lists what was sent.' },
           },
         },

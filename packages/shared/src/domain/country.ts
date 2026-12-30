@@ -61,7 +61,7 @@ export function countryNamesWith(country: Country, extra: string): LangText {
 }
 
 /** Placeholders the public viewer leaves blank: it serves no single parish. */
-export const BLANK_FOR_COUNTRY = ['@CHURCH_NAME', '@ARCHBISHOP_NAME', '@PRIEST_NAME'];
+export const BLANK_FOR_COUNTRY = ['@CHURCH_NAME', '@ARCHBISHOP_NAME', '@HEAD_NAME'];
 /** Shown in their place, so the gap is visible and the reader fills it in. */
 export const BLANK_VALUE = '_____';
 
