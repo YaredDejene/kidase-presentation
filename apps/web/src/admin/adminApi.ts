@@ -45,9 +45,11 @@ async function churchCall<T>(token: string, method: string, path = '', body?: ob
     method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body),
   });
   if (res.status === 401) throw new Error('Session expired, sign in again.');
+  if (res.status === 404) throw new Error(CHURCH_GONE);
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
   return res.json();
 }
+export const CHURCH_GONE = 'This church no longer exists.';
 export const listChurches = async (token: string) => (await churchCall<{ churches: AdminChurch[] }>(token, 'GET')).churches;
 export const setChurchDisabled = (token: string, id: string, disabled: boolean) => churchCall(token, 'PUT', `/${id}/disabled`, { disabled });
 export const makeResetLink = async (token: string, id: string) => (await churchCall<{ link: string }>(token, 'POST', `/${id}/reset-link`)).link;
