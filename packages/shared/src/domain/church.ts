@@ -13,7 +13,7 @@ export interface ChurchProfile {
   /** Overrides the patriarch that comes with `prayerCountry`. */
   patriarch?: string;
   patriarchEn?: string;
-  /** The priest or the church administrator. */
+  /** The head of the church, or the abbot of a monastery. Fills @PRIEST_NAME. */
   priest?: string;
   priestEn?: string;
   /** Where the church is, as an ISO 3166 code. Not the country named in the prayers. */

@@ -70,7 +70,7 @@ export const AdminChurches: React.FC<{ token: string; onSignOut: () => void; isD
         {churches ? `${churches.length} registered, ${churches.filter(c => c.days30 > 0).length} active in the last 30 days.` : 'Loading…'}
       </p>
       {alert}
-      <input type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} aria-label="Search churches" placeholder="Search name, place, priest, email or phone" style={{ ...field(isDark), width: '100%', height: 40, marginBottom: 14 }} />
+      <input type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} aria-label="Search churches" placeholder="Search name, place, head, email or phone" style={{ ...field(isDark), width: '100%', height: 40, marginBottom: 14 }} />
       {churches && (found.length === 0 ? <p style={{ fontSize: 13.5, color: 'var(--text2)' }}>{churches.length ? 'No church matches your search.' : 'No church has signed up yet.'}</p> : (
         <>
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
@@ -110,7 +110,7 @@ const ChurchDetail: React.FC<{ church: AdminChurch; token: string; run: (action:
   const both = (name?: string, english?: string) => [name, english].filter(Boolean).join(' · ');
   const groups: [string, [string, string | undefined][]][] = [
     ['Church', [
-      ['Place', place(c)], ['Diocese', p.diocese], ['Priest or administrator', both(p.priest, p.priestEn)], ['Archbishop', both(p.archbishop, p.archbishopEn)],
+      ['Place', place(c)], ['Diocese', p.diocese], ['Head of the church / Abbot', both(p.priest, p.priestEn)], ['Archbishop', both(p.archbishop, p.archbishopEn)],
     ]],
     ['Login', [['Email', c.email], ['Phone', c.phone], ['Username', c.username]]],
     ['Slides', [
