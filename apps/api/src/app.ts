@@ -181,7 +181,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   // The heavy, deterministic, cacheable render.
-  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country; readings?: string; line?: string; limit?: number; langs?: string; names?: 'keep' } }>(
+  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country; readings?: string; line?: string; limit?: number; langs?: string; names?: 'keep'; countryName?: 'keep' } }>(
     '/api/v1/presentations/:id/render',
     {
       schema: {
@@ -197,7 +197,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
             readings: { type: 'string', description: 'Chosen alternative for readings that list more than one, e.g. "gospel:1,misbak:1" (0-based; default 0)', pattern: '^([A-Za-z]+:\\d{1,2}(,[A-Za-z]+:\\d{1,2})*)?$' },
             line: { type: 'string', maxLength: 40, description: 'lineId of another gitsawe line matching the date (see `lines` in the response); defaults to the highest-priority one' },
             limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Return only the first N slides (everything else is complete); totalSlides gives the full count' },
-            names: { type: 'string', enum: ['keep'], description: 'Leave @CHURCH_NAME, @ARCHBISHOP_NAME and @PATRIARCH_NAME in the text for the viewer to fill, so every church shares one cached render' },
+            names: { type: 'string', enum: ['keep'], description: 'Leave @CHURCH_NAME, @ARCHBISHOP_NAME, @PATRIARCH_NAME and @PRIEST_NAME in the text for the viewer to fill, so every church shares one cached render' },
+            countryName: { type: 'string', enum: ['keep'], description: 'Leave @COUNTRY_NAME in the text too. Separate from `names`, whose older callers do not fill it' },
             langs: { type: 'string', maxLength: 300, description: 'Send slide text only for these languages, by slot or name, e.g. "Lang1,Lang3" or "geez,tigrinya"; "default" for the presentation\'s own selection. Omit for every language. `includedSlots` in the response lists what was sent.' },
           },
         },
@@ -210,13 +211,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       const country = req.query.country;
       const line = req.query.line || undefined;
       const keepNames = req.query.names === 'keep';
+      const keepCountry = req.query.countryName === 'keep';
       // Sorted and without zeros (the default), so equivalent choices share a cache entry.
       const readingChoice = Object.fromEntries((req.query.readings ?? '').split(',').filter(Boolean)
         .map(p => p.split(':')).filter(([, n]) => Number(n) > 0).map(([k, n]) => [k, Number(n)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
       const readingsKey = Object.entries(readingChoice).map(([k, n]) => `${k}${n}`).join('.');
       const cv = await getContentVersion(opts.db);
       repoCache.atVersion(cv);
-      const fullKey = `${cv}.${build}:${id}:${date ?? ''}:${mehella ? 1 : 0}:${country ?? ''}:${readingsKey}:${encodeURIComponent(line ?? '')}${keepNames ? ':n' : ''}`;
+      const fullKey = `${cv}.${build}:${id}:${date ?? ''}:${mehella ? 1 : 0}:${country ?? ''}:${readingsKey}:${encodeURIComponent(line ?? '')}${keepNames ? ':n' : ''}${keepCountry ? ':c' : ''}`;
       const limit = req.query.limit;
       const langs = req.query.langs;
       const key = fullKey + (langs ? `:g${encodeURIComponent(langs)}` : '') + (limit ? `:l${limit}` : '');
@@ -239,7 +241,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       if (!full) {
         let result;
         try {
-          result = await renderService.render({ presentationId: id, date, isMehella: mehella, country, readingChoice, line, keepNames });
+          result = await renderService.render({ presentationId: id, date, isMehella: mehella, country, readingChoice, line, keepNames, keepCountry });
         } catch {
           return reply.code(404).send({ error: 'Presentation not found' });
         }

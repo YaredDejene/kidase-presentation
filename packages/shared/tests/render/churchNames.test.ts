@@ -5,7 +5,7 @@ import type { TemplateDefinition } from '../../src/domain/entities/Template';
 import type { RuleDefinition } from '../../src/domain/entities/RuleDefinition';
 import { fakeRepositories } from './fakeRepos';
 
-const text = '@CHURCH_NAME, @ARCHBISHOP_NAME, @PATRIARCH_NAME, @COUNTRY_NAME';
+const text = '@CHURCH_NAME, @ARCHBISHOP_NAME, @PATRIARCH_NAME, @COUNTRY_NAME, @PRIEST_NAME';
 const block = { Lang1: text, Lang2: text, Lang4: text, Lang7: text };
 const variable = (name: string) => ({ id: name, presentationId: 'p1', name, value: 'stored', valueLang1: 'stored' });
 const service = (rules: RuleDefinition[] = []) => new RenderService(fakeRepositories({
@@ -22,9 +22,10 @@ describe('fillChurchNames', () => {
   it('gives guests exactly what the server writes without keepNames', async () => {
     for (const country of COUNTRIES) {
       const server = await service().render({ ...args, country });
-      const kept = await service().render({ ...args, country, keepNames: true });
-      expect(kept.slides[0].block.Lang1).toContain('@CHURCH_NAME');
+      const kept = await service().render({ ...args, country, keepNames: true, keepCountry: true });
+      expect(kept.slides[0].block.Lang1).toBe(text);
       expect(fillChurchNames(kept.slides, country)).toEqual(server.slides);
+      expect(server.slides[0].block.Lang2).toMatch(/, _____$/);
     }
   });
 
@@ -41,10 +42,10 @@ describe('fillChurchNames', () => {
     const kept = await service().render({ ...args, country: 'et', keepNames: true });
     const [slide] = fillChurchNames(kept.slides, 'et', profile);
     expect(slide.block).toEqual({
-      Lang1: 'ቅድስት ማርያም, አባ ኤልያስ, አባ ማትያስ, ኢትዮጵያ',
-      Lang2: 'ቅድስት ማርያም, አባ ኤልያስ, አባ ማትያስ, ኢትዮጵያ',
-      Lang4: 'St Mary, አባ ኤልያስ, Abba Matthias, Ethiopia',
-      Lang7: 'St Mary, አባ ኤልያስ, Abba Matthias, Etiopien',
+      Lang1: 'ቅድስት ማርያም, አባ ኤልያስ, አባ ማትያስ, ኢትዮጵያ, _____',
+      Lang2: 'ቅድስት ማርያም, አባ ኤልያስ, አባ ማትያስ, ኢትዮጵያ, _____',
+      Lang4: 'St Mary, አባ ኤልያስ, Abba Matthias, Ethiopia, _____',
+      Lang7: 'St Mary, አባ ኤልያስ, Abba Matthias, Etiopien, _____',
     });
     expect(slide.title).toEqual(slide.block);
     expect(slide.footer).toEqual({ title: slide.block, text: slide.block });
@@ -57,5 +58,15 @@ describe('fillChurchNames', () => {
     expect(english.block.Lang7).toContain('Abba Other');
     const [dollar] = fillChurchNames(kept.slides, 'et', { ...profile, churchName: "a$&b$$c$'" });
     expect(dollar.block.Lang2).toContain("a$&b$$c$', ");
+  });
+
+  it('names the priest and one more country', async () => {
+    const kept = await service().render({ ...args, country: 'et', keepNames: true, keepCountry: true });
+    const end = (country: 'et' | 'er' | 'both', slot: 'Lang2' | 'Lang4' | 'Lang7') =>
+      fillChurchNames(kept.slides, country, { ...profile, priest: 'ቀሲስ ዮሐንስ', priestEn: 'Fr John', extraCountry: 'SE' })[0].block[slot];
+    expect(end('et', 'Lang2')).toMatch(/, ኢትዮጵያ፣ ስዊድን, ቀሲስ ዮሐንስ$/);
+    expect(end('er', 'Lang4')).toMatch(/, Eritrea, Sweden, Fr John$/);
+    expect(end('both', 'Lang4')).toMatch(/, Ethiopia, Eritrea, Sweden, Fr John$/);
+    expect(end('both', 'Lang7')).toMatch(/, Etiopien, Eritrea, Sverige, Fr John$/);
   });
 });

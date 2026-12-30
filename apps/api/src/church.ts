@@ -79,9 +79,11 @@ const profileSchema = {
     churchName: required, churchNameEn: text(),
     archbishop: text(), archbishopEn: text(),
     patriarch: text(), patriarchEn: text(),
+    priest: text(), priestEn: text(),
     country: { type: 'string', pattern: '^[A-Z]{2}$', description: 'Where the church is, ISO 3166 code' },
     city: required, diocese: text(),
     prayerCountry: { type: 'string', enum: COUNTRIES, default: 'et' },
+    extraCountry: { type: 'string', pattern: '^[A-Z]{2}$', description: 'One more country named in the prayers, ISO 3166 code' },
     languages: { type: 'array', items: { type: 'string', enum: [...LANG_SLOTS] }, uniqueItems: true, maxItems: LANG_SLOTS.length, default: [] },
   },
 } as const;

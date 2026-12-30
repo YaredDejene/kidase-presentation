@@ -1,4 +1,4 @@
-import { LANG_SLOTS, type LangText } from './entities/Presentation';
+import { LANG_SLOTS, type LangSlot, type LangText } from './entities/Presentation';
 import type { Variable } from './entities/Variable';
 
 /** Public viewer countries; each swaps the patriarch and country placeholders. */
@@ -43,15 +43,35 @@ export const COUNTRY_VARIABLES: Record<Country, Record<'@PATRIARCH_NAME' | '@COU
   },
 };
 
+/** Languages country names are looked up in. Browsers lack them in the languages left out, which take the Amharic or English name. */
+const NAME_LOCALES: Partial<Record<LangSlot, string>> = {
+  Lang1: 'am', Lang2: 'am', Lang3: 'am', Lang7: 'sv', Lang9: 'sw', Lang10: 'fr', Lang11: 'ar', Lang12: 'de', Lang13: 'it',
+  Lang14: 'no', Lang15: 'es', Lang16: 'nl', Lang17: 'fi', Lang18: 'da',
+};
+const COMMAS: Record<string, string> = { am: '፣ ', ar: '، ' };
+
+/** The countries named in the prayers followed by one more (an ISO 3166 code), e.g. "Ethiopia, Eritrea, Rwanda". */
+export function countryNamesWith(country: Country, extra: string): LangText {
+  const own = (country === 'both' ? ['et', 'er'] as const : [country]).map(c => COUNTRY_VARIABLES[c]['@COUNTRY_NAME']);
+  return Object.fromEntries(LANG_SLOTS.filter(slot => own[0][slot]).map(slot => {
+    const locale = NAME_LOCALES[slot] ?? 'en';
+    const name = new Intl.DisplayNames([locale, 'en'], { type: 'region' }).of(extra) ?? extra;
+    return [slot, [...own.map(o => o[slot]), name].join(COMMAS[locale] ?? ', ')];
+  }));
+}
+
 /** Placeholders the public viewer leaves blank: it serves no single parish. */
-export const BLANK_FOR_COUNTRY = ['@CHURCH_NAME', '@ARCHBISHOP_NAME'];
+export const BLANK_FOR_COUNTRY = ['@CHURCH_NAME', '@ARCHBISHOP_NAME', '@PRIEST_NAME'];
 /** Shown in their place, so the gap is visible and the reader fills it in. */
 export const BLANK_VALUE = '_____';
 
 /** Country-specific copies of the placeholder variables, parish ones blanked; the stored values stay untouched. */
 export function applyCountry(variables: Variable[], country: Country): Variable[] {
   const values = COUNTRY_VARIABLES[country];
-  return variables.map(v => {
+  // A presentation without one of these variables shows the gap too, not the raw placeholder.
+  const missing = BLANK_FOR_COUNTRY.filter(name => !variables.some(v => v.name === name))
+    .map((name): Variable => ({ id: name, presentationId: '', name, value: '' }));
+  return [...variables, ...missing].map(v => {
     const langValues = values[v.name as keyof typeof values];
     if (langValues) {
       const fields = Object.fromEntries(LANG_SLOTS.map(slot => [`value${slot}`, langValues[slot] ?? '']));

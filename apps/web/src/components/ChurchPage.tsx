@@ -298,7 +298,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
   const id = useId();
   const countryList = useMemo(() => countries(uiLang), [uiLang]);
   const set = (patch: Partial<ChurchProfile>) => setProfile({ ...profile, ...patch });
-  type TextKey = 'churchName' | 'churchNameEn' | 'archbishop' | 'archbishopEn' | 'patriarch' | 'patriarchEn' | 'city' | 'diocese';
+  type TextKey = 'churchName' | 'churchNameEn' | 'archbishop' | 'archbishopEn' | 'patriarch' | 'patriarchEn' | 'priest' | 'priestEn' | 'city' | 'diocese';
   const bind = (key: TextKey) => ({ value: profile[key] ?? '', onChange: (v: string) => set({ [key]: v }), isDark, note: (profile[key]?.length ?? 0) >= MAX_TEXT ? t.full(MAX_TEXT) : undefined });
   const sel = { ...select(isDark), width: '100%', height: 42 };
   const selLabel: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text2)', marginBottom: 6 };
@@ -339,11 +339,25 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
         <Input label={t.archbishop} placeholder={profile.archbishopEn} {...bind('archbishop')} autoComplete="off" />
         <Input label={t.archbishopEn} placeholder={profile.archbishop} {...bind('archbishopEn')} autoComplete="off" />
       </div>
-      <div>
-        <label htmlFor={`${id}-prayer`} style={selLabel}>{t.prayerCountry}</label>
-        <select id={`${id}-prayer`} value={profile.prayerCountry} onChange={e => set({ prayerCountry: e.target.value as Country })} style={sel}>
-          {COUNTRIES.map(c => <option key={c} value={c}>{T[uiLang].countryNames[c]}</option>)}
-        </select>
+      <div style={pair}>
+        <Input label={t.priest} placeholder={profile.priestEn} {...bind('priest')} autoComplete="off" />
+        <Input label={t.priestEn} placeholder={profile.priest} {...bind('priestEn')} autoComplete="off" />
+      </div>
+      <p style={{ ...hint, marginTop: -8 }}>{t.priestHint}</p>
+      <div style={pair}>
+        <div>
+          <label htmlFor={`${id}-prayer`} style={selLabel}>{t.prayerCountry}</label>
+          <select id={`${id}-prayer`} value={profile.prayerCountry} onChange={e => set({ prayerCountry: e.target.value as Country })} style={sel}>
+            {COUNTRIES.map(c => <option key={c} value={c}>{T[uiLang].countryNames[c]}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${id}-extra`} style={selLabel}>{t.extraCountry}</label>
+          <select id={`${id}-extra`} value={profile.extraCountry ?? ''} onChange={e => set({ extraCountry: e.target.value || undefined })} style={sel}>
+            <option value="">{t.none}</option>
+            {countryList.filter(c => c.code !== 'ET' && c.code !== 'ER').map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+          </select>
+        </div>
       </div>
       <div style={pair}>
         <Input label={t.patriarch} placeholder={patriarch.Lang2} {...bind('patriarch')} autoComplete="off" />

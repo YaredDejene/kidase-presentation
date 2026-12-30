@@ -98,8 +98,9 @@ describe('church accounts', () => {
 
   it('updates the profile and drops fields it does not know', async () => {
     const { token } = (await signup()).json();
-    const res = await call('PUT', '/church/profile', { ...profile, city: ' Uppsala ', disabled: true }, token);
-    expect(res.json().profile).toEqual({ ...profile, city: 'Uppsala' });
+    const res = await call('PUT', '/church/profile', { ...profile, city: ' Uppsala ', priest: ' ቀሲስ ዮሐንስ ', extraCountry: 'RW', disabled: true }, token);
+    expect(res.json().profile).toEqual({ ...profile, city: 'Uppsala', priest: 'ቀሲስ ዮሐንስ', extraCountry: 'RW' });
+    expect((await call('PUT', '/church/profile', { ...profile, extraCountry: 'Rwanda' }, token)).statusCode).toBe(400);
     expect((await call('GET', '/church/me', undefined, token)).json().profile.city).toBe('Uppsala');
   });
 
