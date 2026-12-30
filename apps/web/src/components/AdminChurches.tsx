@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { listChurches, setChurchDisabled, makeResetLink, removeChurch, type AdminChurch } from '../admin/adminApi';
+import { CHURCH_GONE, listChurches, setChurchDisabled, makeResetLink, removeChurch, type AdminChurch } from '../admin/adminApi';
 import { T } from '../i18n';
 import { field } from '../theme';
 
@@ -33,14 +33,28 @@ export const AdminChurches: React.FC<{ token: string; onSignOut: () => void; isD
   const run = useCallback(async (action?: () => Promise<unknown>) => {
     setError('');
     try { await action?.(); setChurches(await listChurches(token)); }
-    catch (e) { setError((e as Error).message); if (/sign in/i.test((e as Error).message)) onSignOut(); }
+    catch (e) {
+      const { message } = e as Error;
+      setError(message);
+      if (/sign in/i.test(message)) onSignOut();
+      if (message === CHURCH_GONE) await listChurches(token).then(setChurches, () => { /* the old list stays */ });
+    }
   }, [token, onSignOut]);
   useEffect(() => { void run(); }, [run]);
 
+  // A church's page is a step in the browser history, so Back returns to the list.
+  useEffect(() => {
+    const follow = () => setOpenId(history.state?.church ?? null);
+    window.addEventListener('popstate', follow);
+    return () => { window.removeEventListener('popstate', follow); if (history.state?.church) history.back(); };
+  }, []);
+  const show = (id: string) => { setError(''); history.pushState({ church: id }, ''); setOpenId(id); };
+
   const alert = error && <div role="alert" style={{ marginBottom: 16, padding: '12px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: 'var(--text)', fontSize: 13 }}>{error}</div>;
-  // A deleted church is no longer in the list, which leads back to it.
   const open = churches?.find(c => c.id === openId);
-  if (open) return <ChurchDetail key={open.id} church={open} token={token} run={run} alert={alert} onBack={() => { setError(''); setOpenId(null); }} />;
+  const gone = !!openId && !!churches && !open;
+  useEffect(() => { if (gone) history.back(); }, [gone]);
+  if (open) return <ChurchDetail key={open.id} church={open} token={token} run={run} alert={alert} onBack={() => { setError(''); history.back(); }} />;
 
   const found = (churches ?? []).filter(c => matches(c, query));
   const pages = Math.max(1, Math.ceil(found.length / PAGE));
@@ -62,7 +76,7 @@ export const AdminChurches: React.FC<{ token: string; onSignOut: () => void; isD
               <thead><tr><th>Church</th><th className="wide-only">Place</th><th>Last seen</th><th className="wide-only">Days used (last 30)</th></tr></thead>
               <tbody>
                 {shown.map(c => (
-                  <tr key={c.id} onClick={() => setOpenId(c.id)}>
+                  <tr key={c.id} onClick={() => show(c.id)}>
                     {/* The button makes the row reachable by keyboard; its click reaches the row. */}
                     <td><button style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'var(--text)', textAlign: 'left', cursor: 'pointer' }}>{c.profile.churchName}</button>{status(c)}</td>
                     <td className="wide-only">{place(c)}</td>
