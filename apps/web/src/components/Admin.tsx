@@ -19,7 +19,7 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, is
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'backing' | 'restoring' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
-  const [tab, setTab] = useState<'data' | 'churches'>('data');
+  const [tab, setTab] = useState<'churches' | 'data'>('churches');
 
   const doBackup = async () => {
     setStatus('backing'); setMessage('');
@@ -56,8 +56,8 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, is
 
       <div className="admin-body" style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <aside style={{ width: 230, flexShrink: 0, borderRight: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', padding: '18px 14px' }}>
-          <button onClick={() => setTab('data')} aria-current={tab === 'data' ? 'page' : undefined} style={tabBtn(tab === 'data')}><I.Database /> Data &amp; backup</button>
           <button onClick={() => setTab('churches')} aria-current={tab === 'churches' ? 'page' : undefined} style={tabBtn(tab === 'churches')}><I.Users /> Churches</button>
+          <button onClick={() => setTab('data')} aria-current={tab === 'data' ? 'page' : undefined} style={tabBtn(tab === 'data')}><I.Database /> Data &amp; backup</button>
           <div style={{ flex: 1 }} />
           <button onClick={onSignOut} style={{ width: '100%', height: 36, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><I.LogOut /> Sign out</button>
         </aside>
