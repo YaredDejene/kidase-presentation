@@ -8,6 +8,7 @@ import { MongoRuleRepository } from './MongoRuleRepository';
 import { MongoGitsaweRepository } from './MongoGitsaweRepository';
 import { MongoVerseRepository } from './MongoVerseRepository';
 import { MongoAppSettingsRepository } from './MongoAppSettingsRepository';
+import { ensureChurchIndexes } from '../../church';
 
 /** Mongo collection names — mirror the desktop SQLite tables 1:1. */
 export const COLLECTIONS = {
@@ -38,6 +39,7 @@ export function createMongoRepositories(db: Db): Repositories {
 /** Create the indexes that keep cold render loads cheap (see plan §API efficiency). */
 export async function ensureIndexes(db: Db): Promise<void> {
   await Promise.all([
+    ensureChurchIndexes(db),
     db.collection(COLLECTIONS.slides).createIndex({ presentationId: 1, slideOrder: 1 }),
     db.collection(COLLECTIONS.verses).createIndex({ segmentId: 1, verseOrder: 1 }),
     db.collection(COLLECTIONS.gitsawes).createIndex({ priority: 1 }),

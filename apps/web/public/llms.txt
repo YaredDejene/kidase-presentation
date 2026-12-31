@@ -1,8 +1,10 @@
 # Kidase Presentation
 
-> Free Ethiopian and Eritrean Orthodox Tewahedo liturgy (Kidase, ቅዳሴ) slides for church projection, with the daily Gitsawe (ግፃዌ) readings chosen from the Ethiopian calendar date. Texts are in Ge'ez, Amharic, Tigrinya and English, and any day can be downloaded as PDF or PowerPoint.
+> Free Ethiopian and Eritrean Orthodox Tewahedo liturgy (Kidase, ቅዳሴ) slides for church projection, with the daily Gitsawe (ግፃዌ) readings chosen from the Ethiopian calendar date. Texts are in Ge'ez, Amharic, Tigrinya and English, and any day can be downloaded as PDF.
 
 ## Pages
 
 - [Kidase viewer](https://kidase.org/): pick a date, languages and country, then present or export the slides.
+- [User manual, English](https://kidase.org/manual/en/): checking the day's readings, following the Kidase on a phone, setting up the church screen, every setting.
+- [User manual, Amharic](https://kidase.org/manual/am/): the same guide in Amharic.
 - [Sitemap](https://kidase.org/sitemap.xml)

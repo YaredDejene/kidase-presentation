@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../common/Modal';
 import { Variable } from '@kidase/shared/domain/entities/Variable';
-import { Presentation, LanguageMap, LanguageSettings, LangSlot, LANG_SLOTS, LANG_VALUE_FIELD_MAP } from '@kidase/shared/domain/entities/Presentation';
+import { Presentation, LanguageMap, LanguageSettings, LangSlot, LANG_SLOTS, LANG_VALUE_FIELD_MAP, getAllLanguages } from '@kidase/shared/domain/entities/Presentation';
 import { Template, languageColor } from '@kidase/shared/domain/entities/Template';
 import { Slide } from '@kidase/shared/domain/entities/Slide';
 import { useVariables } from '../../hooks/useVariables';
@@ -59,6 +59,8 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
 
   // Languages tab state
   const [languages, setLanguages] = useState<LanguageConfig[]>([]);
+  /** As opened, to save the languages only when they were changed. */
+  const [openedLanguages, setOpenedLanguages] = useState<LanguageConfig[]>([]);
   const [originalNames, setOriginalNames] = useState<Record<string, string>>({});
 
   // Template selector state
@@ -73,25 +75,23 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
     if (isOpen) {
       const settings = presentation.languageSettings;
 
-      // Build language configs from languageSettings or fall back to languageMap
-      const langConfigs: LanguageConfig[] = LANG_SLOTS.map((slot, index) => {
+      // Build language configs from languageSettings or fall back to languageMap.
+      // Slots the presentation has never used stay hidden until "Add language".
+      const used = LANG_SLOTS.filter(slot => settings?.[slot] || presentation.languageMap[slot]);
+      // Start from the order the slides show, which may be the preferred default rather than the saved one.
+      const shown = getAllLanguages(settings, presentation.languageMap).map(l => l.slot);
+      const langConfigs: LanguageConfig[] = used.map((slot, index) => {
         if (settings && settings[slot]) {
           return {
             slot,
             name: settings[slot]!.name,
             enabled: settings[slot]!.enabled,
-            order: settings[slot]!.order,
+            order: shown.indexOf(slot) + 1 || settings[slot]!.order,
             color: settings[slot]!.color,
           };
         }
         // Fallback to languageMap for backward compatibility
-        const name = presentation.languageMap[slot] || `Language ${index + 1}`;
-        return {
-          slot,
-          name,
-          enabled: !!presentation.languageMap[slot],
-          order: index + 1,
-        };
+        return { slot, name: presentation.languageMap[slot]!, enabled: true, order: index + 1 };
       });
 
       // Store original names for when user re-enables a language
@@ -101,6 +101,7 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
       });
       setOriginalNames(names);
       setLanguages(langConfigs);
+      setOpenedLanguages(langConfigs);
 
       // Template
       setSelectedTemplateId(presentation.templateId);
@@ -184,6 +185,16 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
     );
   };
 
+  // Shows the next unused slot as a new, disabled row at the end of the list.
+  const handleAddLanguage = () => {
+    setLanguages(prev => {
+      const slot = LANG_SLOTS.find(s => !prev.some(lang => lang.slot === s));
+      if (!slot) return prev;
+      const name = `Language ${LANG_SLOTS.indexOf(slot) + 1}`;
+      return [...prev, { slot, name, enabled: false, order: Math.max(0, ...prev.map(lang => lang.order)) + 1 }];
+    });
+  };
+
   const handleLanguageNameChange = (slot: string, newName: string) => {
     setLanguages(prev =>
       prev.map(lang => (lang.slot === slot ? { ...lang, name: newName } : lang))
@@ -232,8 +243,7 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
 
       // Update presentation with both languageMap and languageSettings
       const updatedPresentation = await updatePresentation(presentation.id, {
-        languageMap,
-        languageSettings,
+        ...(JSON.stringify(languages) !== JSON.stringify(openedLanguages) && { languageMap, languageSettings }),
         templateId: selectedTemplateId,
       });
       if (updatedPresentation) {
@@ -303,6 +313,7 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
             defaultColor={defaultColor}
             onMoveLanguage={moveLanguage}
             onToggle={handleLanguageToggle}
+            onAdd={languages.length < LANG_SLOTS.length ? handleAddLanguage : undefined}
             onNameChange={handleLanguageNameChange}
             onColorChange={handleLanguageColorChange}
           />
@@ -440,12 +451,14 @@ interface LanguagesTabProps {
   defaultColor: (slot: LangSlot) => string;
   onMoveLanguage: (fromIndex: number, direction: 'up' | 'down') => void;
   onToggle: (slot: string) => void;
+  /** Unset once every slot is listed. */
+  onAdd?: () => void;
   onNameChange: (slot: string, name: string) => void;
   onColorChange: (slot: string, color: string) => void;
 }
 
 function LanguagesTab({
-  sortedLanguages, capacity, enabledCount, defaultColor, onMoveLanguage, onToggle, onNameChange, onColorChange,
+  sortedLanguages, capacity, enabledCount, defaultColor, onMoveLanguage, onToggle, onAdd, onNameChange, onColorChange,
 }: LanguagesTabProps) {
   const { t } = useTranslation('dialogs');
   const atLimit = enabledCount >= capacity;
@@ -504,6 +517,9 @@ function LanguagesTab({
           </div>
         ))}
       </div>
+      {onAdd && (
+        <button type="button" className="btn-cancel" onClick={onAdd}>{t('addLanguage')}</button>
+      )}
 
       <p className="tab-note">{t('disabledLanguagesNote')}</p>
     </div>

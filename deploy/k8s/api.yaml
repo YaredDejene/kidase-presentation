@@ -33,7 +33,8 @@ spec:
             periodSeconds: 20
           resources:
             requests: { cpu: "50m", memory: "128Mi" }
-            limits: { cpu: "1000m", memory: "512Mi" }
+            # A restore holds the whole backup in memory, about 10 times the file size at its peak.
+            limits: { cpu: "1000m", memory: "1Gi" }
 ---
 apiVersion: v1
 kind: Service

@@ -1,11 +1,31 @@
 import { describe, it, expect } from 'vitest';
-import { LANG_SLOTS, firstText, type LangSlot } from '../src/domain/entities/Presentation';
+import { LANG_SLOTS, firstText, getAllLanguages, type LangSlot, type LangText, type LanguageSettings } from '../src/domain/entities/Presentation';
 import { templateLanguages, type TemplateDefinition } from '../src/domain/entities/Template';
-import { PlaceholderService } from '../src/services/PlaceholderService';
+import { COUNTRY_VARIABLES } from '../src/domain/country';
+import { PlaceholderService, withReadingReference } from '../src/services/PlaceholderService';
 import type { Variable } from '../src/domain/entities/Variable';
 import * as XLSX from 'xlsx';
 import { ExcelImportService } from '../src/services/ExcelImportService';
 import { fakeRepositories } from './render/fakeRepos';
+
+describe('language order', () => {
+  const names = ['Geez', 'Amharic', 'Tigrigna', 'English', 'Afaan Oromoo', 'Swedish', 'Geez Transliteration', 'Arabic'];
+  const settings = (order: number[]) => Object.fromEntries(names.map((name, i) =>
+    [LANG_SLOTS[i], { name, enabled: true, order: order[i] }])) as LanguageSettings;
+
+  it('uses the preferred order while the saved order still follows the slots', () => {
+    expect(getAllLanguages(settings([1, 2, 3, 4, 5, 6, 7, 8]), {}).map(l => l.name)).toEqual(
+      ['Geez', 'Geez Transliteration', 'Amharic', 'Tigrigna', 'Afaan Oromoo', 'English', 'Swedish', 'Arabic']);
+  });
+
+  it('keeps an order set by hand', () => {
+    expect(getAllLanguages(settings([2, 1, 3, 4, 5, 6, 7, 8]), {}).map(l => l.name).slice(0, 3)).toEqual(['Amharic', 'Geez', 'Tigrigna']);
+  });
+
+  it('applies to presentations with only a language map', () => {
+    expect(getAllLanguages(undefined, { Lang1: 'English', Lang2: 'Amharic' }).map(l => l.name)).toEqual(['Amharic', 'English']);
+  });
+});
 
 describe('language slots', () => {
   it('firstText returns the first non-empty slot in order', () => {
@@ -17,10 +37,48 @@ describe('language slots', () => {
   it('replaceInBlock substitutes per-language values for every slot', () => {
     const v = { name: '@Saint', value: 'X', valueLang1: 'a', valueLang2: 'b', valueLang3: 'c', valueLang4: 'd' } as Variable;
     const block = Object.fromEntries(LANG_SLOTS.map(s => [s, '@Saint!']));
-    // Slots without their own value fall back to the single value.
+    // Slots without their own value fall back to English.
     expect(new PlaceholderService().replaceInBlock(block, [v])).toEqual({
-      Lang1: 'a!', Lang2: 'b!', Lang3: 'c!', Lang4: 'd!', Lang5: 'X!', Lang6: 'X!', Lang7: 'X!', Lang8: 'X!',
+      ...Object.fromEntries(LANG_SLOTS.map(s => [s, 'd!'])),
+      Lang1: 'a!', Lang2: 'b!', Lang3: 'c!', Lang4: 'd!',
     });
+    // Without English either, the single value is used.
+    expect(new PlaceholderService().replaceInBlock({ Lang7: '@Saint' }, [{ name: '@Saint', value: 'X' } as Variable])).toEqual({ Lang7: 'X' });
+  });
+
+  it('shows reading references in English outside the Ethiopic languages', () => {
+    const service = new PlaceholderService();
+    const meta = { gitsawe: { wengel: 'ሉቃስ ም 12 ቁ 26-32', name: 'ዘነነዌ' } };
+    const ref = '@meta.gitsawe.wengel';
+    expect(service.replaceInTitle({ Lang1: ref }, [], meta)).toEqual({ Lang1: 'ሉቃስ ም 12 ቁ 26-32', Lang4: 'Luke 12:26-32' });
+    expect(service.replaceInTitle({ Lang2: ref, Lang7: ref }, [], meta)).toEqual({ Lang2: 'ሉቃስ ም 12 ቁ 26-32', Lang7: 'Luke 12:26-32' });
+    // No English form: nothing is added.
+    expect(service.replaceInTitle({ Lang1: '@meta.gitsawe.name' }, [], meta)).toEqual({ Lang1: 'ዘነነዌ' });
+  });
+
+  it('shows a reading reference once per alphabet, whichever languages are shown', () => {
+    const rec = { Lang1: 'ሉቃስ ም 12 ቁ 26-32', Lang4: 'Luke 12:26-32' };
+    const show = (...slots: LangSlot[]) => withReadingReference(rec, slots.map(slot => ({ slot })));
+    expect(show('Lang1', 'Lang8', 'Lang5')).toEqual({ ...rec, Lang8: 'Luke 12:26-32' });
+    // English shown already, or nothing in Latin letters: unchanged.
+    expect(show('Lang1', 'Lang5', 'Lang4')).toEqual(rec);
+    expect(show('Lang1', 'Lang2', 'Lang3', 'Lang11')).toEqual(rec);
+    // Without Geez, the first of Amharic and Tigrigna carries the original.
+    expect(show('Lang2', 'Lang3', 'Lang7')).toEqual({ ...rec, Lang2: rec.Lang1, Lang7: 'Luke 12:26-32' });
+    // Two readings to choose from have no English form; Amharic still gets the original.
+    const two = { Lang1: 'ሮሜ ም 2 ቁ 1-12, ቲቶ ም 2 ቁ 1-9' };
+    expect(withReadingReference(two, [{ slot: 'Lang2' }, { slot: 'Lang7' }])).toEqual({ ...two, Lang2: two.Lang1 });
+    const across: LangText = { Lang1: 'ገላ ም 1 ቁ 20-ገላ ም 2 ቁ 5' };
+    expect(withReadingReference(across, [{ slot: 'Lang7' }])?.Lang7).toBe('Galatians 1:20-2:5');
+    // Ordinary footer text is never borrowed from English.
+    const amen = { Lang1: 'አሜን።', Lang4: 'Amen.' };
+    expect(withReadingReference(amen, [{ slot: 'Lang5' }])).toBe(amen);
+  });
+
+  it('has country values for all 18 languages', () => {
+    for (const vars of Object.values(COUNTRY_VARIABLES)) {
+      for (const values of Object.values(vars)) expect(LANG_SLOTS.slice(0, 18).filter(s => !values[s])).toEqual([]);
+    }
   });
 
   it('templateLanguages styles by position, caps at the row count, keeps color with the language', () => {

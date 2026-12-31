@@ -152,6 +152,8 @@ const TABLE_TO_COLLECTION: Record<string, string> = {
   app_settings: COLLECTIONS.appSettings,
 };
 
+const INSERT_BATCH = 500;
+
 /** Insert order respecting referential dependencies (templates before presentations, etc.). */
 const TABLE_ORDER = ['templates', 'presentations', 'slides', 'variables', 'gitsawes', 'verses', 'rule_definitions', 'app_settings'];
 
@@ -175,11 +177,12 @@ export async function importKidaseBackup(db: Db, backup: KidaseBackup): Promise<
     if (!rows || rows.length === 0) continue;
     const collection = TABLE_TO_COLLECTION[table];
     const mapper = MAPPERS[collection];
-    const docs = rows.map(r => stripUndefined(mapper(r)));
-    if (docs.length > 0) {
+    // In batches, so a large table's mapped copy and its wire encoding never sit in memory whole.
+    for (let i = 0; i < rows.length; i += INSERT_BATCH) {
+      const docs = rows.slice(i, i + INSERT_BATCH).map(r => stripUndefined(mapper(r)));
       await db.collection(collection).insertMany(docs as never);
-      counts[collection] = docs.length;
     }
+    counts[collection] = rows.length;
   }
 
   return counts;

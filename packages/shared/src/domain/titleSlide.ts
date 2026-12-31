@@ -1,4 +1,6 @@
 import type { Gitsawe } from './entities/Gitsawe';
+import type { Slide, SlideTitle } from './entities/Slide';
+import type { TemplateDefinition } from './entities/Template';
 import { formatEthiopianDate } from './formatting';
 
 /** Shown on the title slide; PDF and PPTX exports make it a clickable link. */
@@ -81,4 +83,49 @@ export function withReadingSlides(info: TitleSlideInfo, slides: { lineId?: strin
       return slide >= 0 ? { ...r, slide } : r;
     }),
   };
+}
+
+type ReadingLabels = { label: string; labelAmh: string };
+/** Names the type of reading at the top of its slides in a readings-only export. */
+const readingHeading = (r: ReadingLabels): SlideTitle => ({ Lang1: `${r.labelAmh} • ${r.label}` });
+
+/** The reading a dynamic slide shows; fixed slides that introduce one name the same field but show none. */
+export const readingShownBy = (s: Pick<Slide, 'isDynamic' | 'lineId'>) =>
+  (s.isDynamic ? READING_FIELDS.find(r => s.lineId === `@meta.gitsawe.${r.field}`) : undefined);
+
+/** The template with its titles on, because a readings-only export names each reading there. */
+export const withTitles = (def: TemplateDefinition): TemplateDefinition => ({ ...def, title: { ...def.title, show: true } });
+
+/** The title slide and the readings of a rendered payload, each reading slide headed by its type. */
+export function onlyReadings<
+  S extends { id: string; title: SlideTitle | null; reading?: string; titleInfo?: TitleSlideInfo },
+  P extends { slides: S[]; readings: (ReadingLabels & { key: string; slideIndex?: number })[]; templates: Record<string, TemplateDefinition> },
+>(payload: P): P & { totalSlides: number } {
+  const slides: S[] = [];
+  const starts: Record<string, number> = {};
+  for (const s of payload.slides) {
+    if (s.id === TITLE_SLIDE_ID) { slides.push(s); continue; }
+    const reading = payload.readings.find(r => r.key === s.reading);
+    if (!reading) continue;
+    starts[reading.key] ??= slides.length;
+    slides.push({ ...s, title: readingHeading(reading) });
+  }
+  return {
+    ...payload,
+    templates: Object.fromEntries(Object.entries(payload.templates).map(([id, def]) => [id, withTitles(def)])),
+    slides: slides.map(s => (s.titleInfo
+      ? { ...s, titleInfo: { ...s.titleInfo, readings: s.titleInfo.readings.map(r => ({ ...r, slide: starts[r.key] })) } }
+      : s)),
+    readings: payload.readings.map(r => ({ ...r, slideIndex: starts[r.key] })),
+    totalSlides: slides.length,
+  };
+}
+
+/** The same for the desktop's own slides. */
+export function onlyReadingSlides(slides: Slide[]): Slide[] {
+  return slides.flatMap(s => {
+    if (s.id === TITLE_SLIDE_ID) return [s];
+    const reading = readingShownBy(s);
+    return reading ? [{ ...s, titleJson: readingHeading(reading) }] : [];
+  });
 }
