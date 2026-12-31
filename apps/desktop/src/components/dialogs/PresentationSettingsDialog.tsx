@@ -59,6 +59,8 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
 
   // Languages tab state
   const [languages, setLanguages] = useState<LanguageConfig[]>([]);
+  /** As opened, to save the languages only when they were changed. */
+  const [openedLanguages, setOpenedLanguages] = useState<LanguageConfig[]>([]);
   const [originalNames, setOriginalNames] = useState<Record<string, string>>({});
 
   // Template selector state
@@ -99,6 +101,7 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
       });
       setOriginalNames(names);
       setLanguages(langConfigs);
+      setOpenedLanguages(langConfigs);
 
       // Template
       setSelectedTemplateId(presentation.templateId);
@@ -240,8 +243,7 @@ export const PresentationSettingsDialog: React.FC<PresentationSettingsDialogProp
 
       // Update presentation with both languageMap and languageSettings
       const updatedPresentation = await updatePresentation(presentation.id, {
-        languageMap,
-        languageSettings,
+        ...(JSON.stringify(languages) !== JSON.stringify(openedLanguages) && { languageMap, languageSettings }),
         templateId: selectedTemplateId,
       });
       if (updatedPresentation) {

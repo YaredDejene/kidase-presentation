@@ -13,7 +13,7 @@ On a phone the buttons sit in a bar along the bottom of the screen:
 | Gear | Opens the settings |
 | **Project** | Shows the slide on the whole screen |
 | ⋯ | **About this service**, **Download PDF** and **Dark theme** |
-| Person (top right) | Opens **Sign in**, or your church profile |
+| Person (top right) | Opens **Sign in**, or your [church profile](church-profile.md) |
 
 On a computer the same buttons sit in the top right corner.
 
@@ -31,7 +31,7 @@ The first slide lists the day's five readings with their references:
 
 Under the readings you see the occasion (for example ፫ኛ እሑድ ዘአስተምህሮ) and the opening words of the day's hymn.
 
-For the full text, open **⋯** → **About this service** (on a computer, the ⓘ button or the ++i++ key). The panel lists the date, the feast, the Kidase type and each reading. Tap a reading to jump to its slides and read it in your languages.
+For the full text, open **⋯** → **About this service** (on a computer, the ⓘ button or the ++i++ key). The panel lists the date, the feast, the Kidase type and each reading. Tap a reading to jump to its slides and read it in your languages. The verse reference at the bottom appears in Amharic, and also in English when you show a language written in English letters.
 
 ## Look ahead to another day
 
@@ -43,6 +43,6 @@ The date has more than one celebration, each with its own readings and anaphora.
 
 ## Follow the Kidase during the service
 
-Keep the slide on your phone in step with the service using the ‹ and › arrows. On a small screen, three languages read better than five. Open the gear and switch off the languages you don't need, for example keeping only Geez, Amharic and English.
+Keep the slide on your phone in step with the service using the ‹ and › arrows. On a small screen, three languages read better than five. Open the gear and untick the languages you don't need, for example keeping only Geez, Amharic and English.
 
 Your browser keeps your languages, country, interface language and theme for next time. The date and slide last for the day in the same tab: a refresh keeps your place, and tomorrow kidase.org opens on the new date.

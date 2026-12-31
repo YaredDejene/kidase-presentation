@@ -5,7 +5,7 @@ site_url = "https://kidase.org/manual/en/"
 extra_css = ["stylesheets/extra.css"]
 nav = [
   { "Home" = "index.md" },
-  { "In church" = ["church-setup.md", "presenting.md", "export-share.md"] },
+  { "In church" = ["church-setup.md", "presenting.md", "export-share.md", "church-profile.md"] },
   { "Personal use" = "on-your-phone.md" },
   { "Reference" = ["settings.md", "faq.md"] },
 ]

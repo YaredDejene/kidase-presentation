@@ -3,7 +3,7 @@ import { Slide } from '@kidase/shared/domain/entities/Slide';
 import { Template, TemplateDefinition, EnabledLanguage, templateLanguages } from '@kidase/shared/domain/entities/Template';
 import { Variable } from '@kidase/shared/domain/entities/Variable';
 import { OrderedLanguage, LangSlot, firstText } from '@kidase/shared/domain/entities/Presentation';
-import { placeholderService, TITLE_SLIDE_ID, buildTitleSlideInfo, addTitleSlidePptx, withReadingSlides } from '@kidase/shared';
+import { placeholderService, TITLE_SLIDE_ID, buildTitleSlideInfo, addTitleSlidePptx, withReadingSlides, withReadingReference } from '@kidase/shared';
 import { computeFontScale } from '@kidase/shared/domain/formatting';
 
 /** Template font sizes are designed for this resolution */
@@ -247,10 +247,10 @@ export class PptxExportService {
     const { title: footerTitle, text: footerText } = slide.footerJson;
 
     const processedFooterTitle = footerTitle
-      ? placeholderService.replaceInTitle(footerTitle, variables, meta)
+      ? withReadingReference(placeholderService.replaceInTitle(footerTitle, variables, meta), enabledLanguages)
       : null;
     const processedFooterText = footerText
-      ? placeholderService.replaceInBlock(footerText, variables, meta)
+      ? withReadingReference(placeholderService.replaceInBlock(footerText, variables, meta), enabledLanguages)
       : null;
 
     if (!processedFooterTitle && !processedFooterText) return;

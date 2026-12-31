@@ -111,6 +111,8 @@ export interface Presentation {
   isPrimary: boolean;
   isActive: boolean;
   createdAt: string;
+  /** Last change to its slides, variables or settings, kept by the desktop database; missing until the first one. */
+  updatedAt?: string;
 }
 
 // Helper to convert LanguageMap to LanguageSettings
