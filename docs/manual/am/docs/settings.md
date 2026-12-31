@@ -8,17 +8,28 @@
 :   ከላይ ያሉት ቁልፎች፦ **English**፣ **አማርኛ** ወይም **ትግርኛ**። የምናሌዎቹን ቋንቋ ብቻ ይቀይራሉ፤ ስላይዶቹ ከታች የመረጧቸውን ቋንቋዎች ይዘው ይቆያሉ።
 
 **የስላይድ ቋንቋዎች**
-:   በአንድ ጊዜ እስከ አምስት። እያንዳንዱ ቋንቋ በስላይዶቹ ላይ የራሱን ቀለም ይይዛል፦
+:   በአንድ ጊዜ እስከ አምስት። ዝርዝሩን ለመክፈት ሳጥኑን ተጭነው የሚፈልጓቸውን ይምረጡ። እያንዳንዱ ቋንቋ በስላይዶቹ ላይ የራሱን ቀለም ይይዛል፦
 
     | ቋንቋ | በስላይዱ ላይ | ቀለም |
     |---|---|---|
-    | ግዕዝ | <span class="slide-chip" style="color:#FFFFFF">ግዕዝ</span> | ነጭ `#FFFFFF` |
-    | አማርኛ | <span class="slide-chip" style="color:#FFFF00">አማርኛ</span> | ቢጫ `#FFFF00` |
-    | ትግርኛ | <span class="slide-chip" style="color:#00FF00">ትግርኛ</span> | አረንጓዴ `#00FF00` |
-    | እንግሊዝኛ | <span class="slide-chip" style="color:#00BFFF">English</span> | ሰማያዊ `#00BFFF` |
-    | ኦሮምኛ | <span class="slide-chip" style="color:#FFA500">Afaan Oromoo</span> | ብርቱካናማ `#FFA500` |
-    | ኪንያርዋንዳ | <span class="slide-chip" style="color:#7FFFD4">Kinyarwanda</span> | ውሃ ሰማያዊ `#7FFFD4` |
-    | ስዊድንኛ | <span class="slide-chip" style="color:#F0E68C">Svenska</span> | ፈዛዛ ቢጫ `#F0E68C` |
+    | ግዕዝ | <span class="slide-chip" style="color:#FFFFFF">ግዕዝ</span> | ነጭ |
+    | ግዕዝ በእንግሊዝኛ ፊደል | <span class="slide-chip" style="color:#FFFFFF">Gi'iz</span> | ነጭ |
+    | አማርኛ | <span class="slide-chip" style="color:#FFFF00">አማርኛ</span> | ቢጫ |
+    | ትግርኛ | <span class="slide-chip" style="color:#00FF00">ትግርኛ</span> | አረንጓዴ |
+    | እንግሊዝኛ | <span class="slide-chip" style="color:#00BFFF">English</span> | ሰማያዊ |
+    | ኦሮምኛ | <span class="slide-chip" style="color:#FFA500">Afaan Oromoo</span> | ብርቱካናማ |
+    | ኪንያርዋንዳ | <span class="slide-chip" style="color:#7FFFD4">Kinyarwanda</span> | ውሃ ሰማያዊ |
+    | ስዊድንኛ | <span class="slide-chip" style="color:#F0E68C">Svenska</span> | ፈዛዛ ቢጫ |
+    | Kiswahili | <span class="slide-chip" style="color:#FF69B4">Kiswahili</span> | ሮዝ |
+    | French | <span class="slide-chip" style="color:#ADFF2F">Français</span> | ቢጫማ አረንጓዴ |
+    | Arabic | <span class="slide-chip" style="color:#87CEFA">العربية</span> | ፈዛዛ ሰማያዊ |
+    | German | <span class="slide-chip" style="color:#FFD700">Deutsch</span> | ወርቃማ |
+    | Italian | <span class="slide-chip" style="color:#DDA0DD">Italiano</span> | ፈዛዛ ሐምራዊ |
+    | Norwegian | <span class="slide-chip" style="color:#40E0D0">Norsk</span> | አረንጓዴማ ሰማያዊ |
+    | Spanish | <span class="slide-chip" style="color:#FFA07A">Español</span> | ፈዛዛ ብርቱካናማ |
+    | Dutch | <span class="slide-chip" style="color:#B0E0E6">Nederlands</span> | በጣም ፈዛዛ ሰማያዊ |
+    | Finnish | <span class="slide-chip" style="color:#F5DEB3">Suomi</span> | የስንዴ ቀለም |
+    | Danish | <span class="slide-chip" style="color:#98FB98">Dansk</span> | ፈዛዛ አረንጓዴ |
 
     አምስት ቋንቋዎች ሲበሩ kidase.org የቀሩትን ያደበዝዛል። ቦታ ለማስለቀቅ አንዱን ያጥፉ።
 
@@ -37,7 +48,7 @@
 :   የዕለቱ ግጻዌ ለአንድ ምንባብ ከአንድ በላይ ጥቅስ ሲይዝ ብቻ ይታያል። ለእያንዳንዱ ምንባብ የሚነበበውን ጥቅስ ይምረጡ።
 
 **ሀገር**
-:   በጸሎቱ የሚጠሩትን ፓትርያርክና ሀገር ይወስናል፦ **ኢትዮጵያ**፣ **ኤርትራ** ወይም **ኢትዮጵያና ኤርትራ**።
+:   በጸሎቱ የሚጠሩትን ፓትርያርክና ሀገር ይወስናል፦ **ኢትዮጵያ**፣ **ኤርትራ** ወይም **ኢትዮጵያና ኤርትራ**። የቤተ ክርስቲያንዎና የሊቀ ጳጳስዎ ስምም እንዲጠራ [የቤተ ክርስቲያን መገለጫ](church-profile.md) ይፍጠሩ።
 
 **ምህላ**
 :   ከዕለቱ ግጻዌ ይልቅ የዕለተ ምህላ ምንባባትንና ቅዳሴን ይጠቀማል። ለምህላ ጸሎት ያብሩት።

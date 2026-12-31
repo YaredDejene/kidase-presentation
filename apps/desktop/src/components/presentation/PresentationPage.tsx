@@ -8,6 +8,9 @@ import { useSecondaryKidase } from '../../hooks/useSecondaryKidase';
 import { useResizablePanel } from '../../hooks/useResizablePanel';
 import { SlidePreview } from '../editor/SlidePreview';
 import { PresentationSettingsDialog } from '../dialogs/PresentationSettingsDialog';
+import { ExportPdfDialog } from '../dialogs/ExportPdfDialog';
+import { onlyReadingSlides, TITLE_SLIDE_ID } from '@kidase/shared/domain/titleSlide';
+import { getAllLanguages } from '@kidase/shared/domain/entities/Presentation';
 import { GitsaweInfoPanel } from './GitsaweInfoPanel';
 import { getSlidePreviewText, getSlideTitle } from '@kidase/shared/domain/entities/Slide';
 import { Variable } from '@kidase/shared/domain/entities/Variable';
@@ -41,6 +44,7 @@ export const PresentationPage: React.FC = () => {
 
   const [selectedSlideId, setSelectedSlideId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showExportPdf, setShowExportPdf] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -119,6 +123,16 @@ export const PresentationPage: React.FC = () => {
     return getLanguageSettingsForSlide(selectedSlide);
   }, [selectedSlide, currentPresentation, getLanguageSettingsForSlide]);
 
+  const readingSlides = useMemo(() => onlyReadingSlides(displaySlides), [displaySlides]);
+  // Both kidases count: the anaphora may have other languages, or a template that shows more of them.
+  const exportLanguages = useMemo(() => {
+    const all = [currentPresentation, secondaryPresentation].flatMap(p => (p ? getAllLanguages(p.languageSettings, p.languageMap) : []));
+    return all.filter((l, i) => all.findIndex(o => o.slot === l.slot) === i)
+      .map(l => ({ ...l, enabled: all.some(o => o.slot === l.slot && o.enabled) }));
+  }, [currentPresentation, secondaryPresentation]);
+  const exportCapacity = useMemo(
+    () => Math.max(0, ...displaySlides.map(s => getTemplateForSlide(s)?.definitionJson.languages.length ?? 0)),
+    [displaySlides, getTemplateForSlide]);
   const { handleExportPdf, handleExportPptx } = useExport(displaySlides);
 
   // Close export dropdown on outside click
@@ -204,7 +218,7 @@ export const PresentationPage: React.FC = () => {
             </button>
             {showExportMenu && (
               <div className="pres-page-export-menu">
-                <button onClick={() => { setShowExportMenu(false); handleExportPdf(); }}>
+                <button onClick={() => { setShowExportMenu(false); setShowExportPdf(true); }}>
                   {t('exportPdf')}
                 </button>
                 <button onClick={() => { setShowExportMenu(false); handleExportPptx(); }}>
@@ -225,6 +239,17 @@ export const PresentationPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {showExportPdf && (
+        <ExportPdfDialog
+          onClose={() => setShowExportPdf(false)}
+          onExport={choice => { setShowExportPdf(false); handleExportPdf(choice); }}
+          total={displaySlides.length}
+          readings={readingSlides.some(s => s.id !== TITLE_SLIDE_ID) ? readingSlides.length : 0}
+          languages={exportLanguages}
+          capacity={exportCapacity}
+        />
+      )}
 
       {/* Main content */}
       <div className="pres-page-content">

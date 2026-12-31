@@ -16,7 +16,7 @@ import { buildContext, BuildContextArgs } from '../engine/contextBuilder';
 import { RuleEntry, RuleContext } from '../engine/types';
 import { formatEthiopianDate } from '../domain/formatting';
 import { formatRefEn } from '../domain/bookNames';
-import { READING_FIELDS, buildTitleSlideInfo, type ReadingChoice, type TitleSlideInfo } from '../domain/titleSlide';
+import { READING_FIELDS, buildTitleSlideInfo, readingShownBy, type ReadingChoice, type TitleSlideInfo } from '../domain/titleSlide';
 import { applyCountry, type Country } from '../domain/country';
 import { EXTRA_PLACEHOLDERS, NAME_PLACEHOLDERS } from '../domain/church';
 
@@ -60,6 +60,8 @@ export interface ResolvedSlide {
   title: SlideTitle | null;
   footer: { title: SlideTitle | null; text: SlideBlock | null } | null;
   block: SlideBlock;
+  /** Key of the reading this slide shows; a fixed slide introducing a reading has none. */
+  reading?: string;
 }
 
 export interface RenderedContext {
@@ -243,6 +245,7 @@ export class RenderService {
           }
         : null;
 
+      const reading = readingShownBy(slide);
       return {
         id: slide.id,
         order: index,
@@ -251,6 +254,7 @@ export class RenderService {
         title,
         footer,
         block,
+        ...(reading ? { reading: reading.key } : {}),
       };
     });
 

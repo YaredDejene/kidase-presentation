@@ -1,9 +1,10 @@
 import React from 'react';
-import { DEFAULT_LANG_COLORS, COUNTRIES, formatRefEn, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
+import { COUNTRIES, formatRefEn, type Country, type LangSlot, type OrderedLanguage } from '@kidase/shared';
 import { select, switchTrack, switchKnob, iconBtn } from '../theme';
-import { Strings, UiLang, UI_LANGS, langName } from '../i18n';
+import { Strings, UiLang, UI_LANGS } from '../i18n';
 import { Gear, Close, Link } from '../icons';
 import { DatePicker } from './datepicker/DatePicker';
+import { LanguagePicker } from './LanguagePicker';
 import { readingLabel } from './InfoPanel';
 import type { RenderPayload } from '../api/client';
 // The release version; scripts/bump-version.sh raises it.
@@ -85,25 +86,7 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
           <div>
             <h3 style={h3}>{p.t.slideLangs}</h3>
             <p style={sub}>{p.t.langSub(p.capacity)}</p>
-            {/* A dropdown, so the drawer stays short however many languages there are. */}
-            <details className="lang-pick">
-              <summary style={{ ...sel, display: 'block', lineHeight: '38px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {p.languages.filter(l => p.activeSlots.includes(l.slot)).map(l => langName(p.uiLang, l.name)).join(', ') || '—'}
-              </summary>
-              <div style={{ maxHeight: 280, overflowY: 'auto', marginTop: 6, padding: '4px 12px', border: '1px solid var(--border)', borderRadius: 8 }}>
-                {p.languages.map(l => {
-                  const on = p.activeSlots.includes(l.slot);
-                  const blocked = !on && p.activeSlots.length >= p.capacity;
-                  return (
-                    <label key={l.slot} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '7px 0', cursor: blocked ? 'not-allowed' : 'pointer', opacity: blocked ? 0.4 : 1 }}>
-                      <input type="checkbox" checked={on} disabled={blocked} onChange={() => p.toggleLang(l.slot)} style={{ width: 16, height: 16, margin: 0, accentColor: 'var(--accent)' }} />
-                      <span style={{ width: 14, height: 14, borderRadius: '50%', background: l.color ?? DEFAULT_LANG_COLORS[l.slot], boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.25)', flexShrink: 0 }} />
-                      <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>{langName(p.uiLang, l.name)}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </details>
+            <LanguagePicker uiLang={p.uiLang} languages={p.languages} activeSlots={p.activeSlots} toggle={p.toggleLang} capacity={p.capacity} selectStyle={sel} />
           </div>
 
           {/* What is prayed */}

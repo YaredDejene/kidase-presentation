@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { LANG_SLOTS, firstText, getAllLanguages, type LangSlot, type LanguageSettings } from '../src/domain/entities/Presentation';
+import { LANG_SLOTS, firstText, getAllLanguages, type LangSlot, type LangText, type LanguageSettings } from '../src/domain/entities/Presentation';
 import { templateLanguages, type TemplateDefinition } from '../src/domain/entities/Template';
 import { COUNTRY_VARIABLES } from '../src/domain/country';
-import { PlaceholderService } from '../src/services/PlaceholderService';
+import { PlaceholderService, withReadingReference } from '../src/services/PlaceholderService';
 import type { Variable } from '../src/domain/entities/Variable';
 import * as XLSX from 'xlsx';
 import { ExcelImportService } from '../src/services/ExcelImportService';
@@ -54,6 +54,25 @@ describe('language slots', () => {
     expect(service.replaceInTitle({ Lang2: ref, Lang7: ref }, [], meta)).toEqual({ Lang2: 'ሉቃስ ም 12 ቁ 26-32', Lang7: 'Luke 12:26-32' });
     // No English form: nothing is added.
     expect(service.replaceInTitle({ Lang1: '@meta.gitsawe.name' }, [], meta)).toEqual({ Lang1: 'ዘነነዌ' });
+  });
+
+  it('shows a reading reference once per alphabet, whichever languages are shown', () => {
+    const rec = { Lang1: 'ሉቃስ ም 12 ቁ 26-32', Lang4: 'Luke 12:26-32' };
+    const show = (...slots: LangSlot[]) => withReadingReference(rec, slots.map(slot => ({ slot })));
+    expect(show('Lang1', 'Lang8', 'Lang5')).toEqual({ ...rec, Lang8: 'Luke 12:26-32' });
+    // English shown already, or nothing in Latin letters: unchanged.
+    expect(show('Lang1', 'Lang5', 'Lang4')).toEqual(rec);
+    expect(show('Lang1', 'Lang2', 'Lang3', 'Lang11')).toEqual(rec);
+    // Without Geez, the first of Amharic and Tigrigna carries the original.
+    expect(show('Lang2', 'Lang3', 'Lang7')).toEqual({ ...rec, Lang2: rec.Lang1, Lang7: 'Luke 12:26-32' });
+    // Two readings to choose from have no English form; Amharic still gets the original.
+    const two = { Lang1: 'ሮሜ ም 2 ቁ 1-12, ቲቶ ም 2 ቁ 1-9' };
+    expect(withReadingReference(two, [{ slot: 'Lang2' }, { slot: 'Lang7' }])).toEqual({ ...two, Lang2: two.Lang1 });
+    const across: LangText = { Lang1: 'ገላ ም 1 ቁ 20-ገላ ም 2 ቁ 5' };
+    expect(withReadingReference(across, [{ slot: 'Lang7' }])?.Lang7).toBe('Galatians 1:20-2:5');
+    // Ordinary footer text is never borrowed from English.
+    const amen = { Lang1: 'አሜን።', Lang4: 'Amen.' };
+    expect(withReadingReference(amen, [{ slot: 'Lang5' }])).toBe(amen);
   });
 
   it('has country values for all 18 languages', () => {

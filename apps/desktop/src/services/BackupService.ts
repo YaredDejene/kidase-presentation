@@ -5,7 +5,8 @@
 
 import { getDatabase, closeDatabase } from '../lib/database';
 
-const BACKUP_VERSION = 1;
+// 2: presentations carry updated_at, which older versions cannot restore.
+const BACKUP_VERSION = 2;
 const SCHEMA_VERSION = 11;
 
 const TABLES_INSERT_ORDER = [
@@ -101,6 +102,11 @@ class BackupServiceImpl {
           processed++;
           onProgress?.(processed, totalRows);
         }
+      }
+
+      // Inserting the slides marked every presentation as just updated; put the backup's own dates back.
+      for (const p of backup.data.presentations ?? []) {
+        await db.execute('UPDATE presentations SET updated_at = ? WHERE id = ?', [p.updated_at ?? null, p.id]);
       }
 
       await db.execute('COMMIT');

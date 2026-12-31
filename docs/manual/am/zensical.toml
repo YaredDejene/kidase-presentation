@@ -5,7 +5,7 @@ site_url = "https://kidase.org/manual/am/"
 extra_css = ["stylesheets/extra.css"]
 nav = [
   { "መግቢያ" = "index.md" },
-  { "በቤተ ክርስቲያን" = ["church-setup.md", "presenting.md", "export-share.md"] },
+  { "በቤተ ክርስቲያን" = ["church-setup.md", "presenting.md", "export-share.md", "church-profile.md"] },
   { "ለግል አጠቃቀም" = "on-your-phone.md" },
   { "ማጣቀሻ" = ["settings.md", "faq.md"] },
 ]

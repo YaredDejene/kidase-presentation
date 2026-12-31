@@ -8,7 +8,7 @@
 | Bottom left | **Toggle thumbnails**, the **Previous** and **Next** arrows, and the slide counter (*1 / 617*). |
 | Center | The current slide. |
 | Under the slide | A progress line with a marker for each reading. |
-| Top right | Service title, **Option** badge, date, and the buttons **About this service**, **Download PDF**, **Settings**, **More** (⋯) and **Project**. |
+| Top right | Service title, **Option** badge, date, and the buttons **About this service**, **Download PDF**, **Settings**, **Sign in** or **Church profile** (the person icon), **More** (⋯) and **Project**. |
 
 Click **Project** or press ++f++ for full screen. ++esc++ brings you back.
 

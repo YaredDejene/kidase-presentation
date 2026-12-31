@@ -1,7 +1,7 @@
 # Questions
 
 **Do I need an account?**
-:   No. If you want your church's name and languages on the slides, press the person icon (**Sign in**) at the top and create a church profile.
+:   No. If you want your church's name and languages on the slides, press the person icon (**Sign in**) at the top and create a [church profile](church-profile.md).
 
 **Do I need to install anything?**
 :   No. kidase.org runs in the browser on phones, tablets and computers.
@@ -10,7 +10,16 @@
 :   The date has two celebrations and you are looking at the first. Tap the badge and choose the other under **Gitsawe for this date**. See [The Option badge](church-setup.md#option).
 
 **A language I switched on doesn't appear.**
-:   kidase.org shows five languages at most. Switch one off first.
+:   kidase.org shows five languages at most. Untick one first.
+
+**A language is missing on the reading slides.**
+:   The readings, apart from the Misbak, are available in Amharic, Tigrigna, English, Afaan Oromoo, Kinyarwanda and Swedish.
+
+**The prayers show a blank line (`_____`).**
+:   That is where the church or archbishop is named. Fill the names in with a [church profile](church-profile.md).
+
+**Can I print only the readings?**
+:   Yes. Click **Download PDF** and choose **Readings only**. See [Export and share](export-share.md).
 
 **I want the menus in Amharic or Tigrinya.**
 :   Open **Settings** and press **English**, **አማርኛ** or **ትግርኛ** at the top.

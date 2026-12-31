@@ -11,6 +11,7 @@ export interface Strings {
   exportTip: string; settingsTip: string; themeLight: string; themeDark: string; admin: string; church: string; signIn: string; more: string; exit: string;
   noSlidesTitle: string; noSlidesSub: string; changeDate: string; copyLink: string; linkCopied: string; manual: string;
   pdfSub: (n: number) => string; cancel: string; download: string; rendering: string;
+  allSlides: string; readingsOnly: string;
   exportReady: string; exportAgain: string; exportFailed: string; slide: string;
   country: string; countrySub: string; countryNames: Record<Country, string>;
   /** One label per entry of SHORTCUTS, same order. */
@@ -24,6 +25,7 @@ export const T: Record<UiLang, Strings> = {
     exportTip: 'Download PDF', settingsTip: 'Settings (date & languages)', themeLight: 'Light theme', themeDark: 'Dark theme', admin: 'Admin', church: 'Church profile', signIn: 'Sign in', more: 'More', exit: 'Exit',
     noSlidesTitle: 'No slides for this date', noSlidesSub: 'Try another date.', changeDate: 'Change date', copyLink: 'Copy share link', linkCopied: 'Link copied', manual: 'User manual',
     pdfSub: n => `${n} slides`, cancel: 'Cancel', download: 'Download', rendering: 'Making the PDF…',
+    allSlides: 'All slides', readingsOnly: 'Readings only',
     exportReady: 'PDF ready', exportAgain: 'Download again', exportFailed: 'Could not make the PDF', slide: 'Slide',
     country: 'Country', countrySub: 'Sets the patriarch and country named in the prayers.', countryNames: { et: 'Ethiopia', er: 'Eritrea', both: 'Ethiopia and Eritrea' },
     shortcutLabels: ['Previous / next slide', 'Next slide', 'Project fullscreen', 'About this service', 'Exit fullscreen / close', 'Keyboard shortcuts'],
@@ -34,6 +36,7 @@ export const T: Record<UiLang, Strings> = {
     exportTip: 'PDF አውርድ', settingsTip: 'ቅንብሮች (ቀንና ቋንቋዎች)', themeLight: 'ብሩህ ገጽታ', themeDark: 'ጨለማ ገጽታ', admin: 'አስተዳዳሪ', church: 'የቤተ ክርስቲያን መገለጫ', signIn: 'ግባ', more: 'ተጨማሪ', exit: 'ውጣ',
     noSlidesTitle: 'ለዚህ ቀን ስላይድ የለም', noSlidesSub: 'ሌላ ቀን ይሞክሩ።', changeDate: 'ቀን ቀይር', copyLink: 'የማጋሪያ አገናኝ ቅዳ', linkCopied: 'አገናኙ ተቀድቷል', manual: 'የተጠቃሚ መመሪያ',
     pdfSub: n => `${n} ስላይዶች`, cancel: 'ሰርዝ', download: 'አውርድ', rendering: 'PDF በመዘጋጀት ላይ…',
+    allSlides: 'ሁሉም ስላይዶች', readingsOnly: 'ምንባባት ብቻ',
     exportReady: 'ፋይሉ ዝግጁ ነው', exportAgain: 'እንደገና አውርድ', exportFailed: 'ማውረድ አልተሳካም', slide: 'ስላይድ',
     country: 'ሀገር', countrySub: 'በጸሎቱ የሚጠሩትን ፓትርያርክና ሀገር ይወስናል።', countryNames: { et: 'ኢትዮጵያ', er: 'ኤርትራ', both: 'ኢትዮጵያና ኤርትራ' },
     shortcutLabels: ['ቀዳሚ / ቀጣይ ስላይድ', 'ቀጣይ ስላይድ', 'በሙሉ ስክሪን አሳይ', 'የቅዳሴ መረጃ', 'ከሙሉ ስክሪን ውጣ / ዝጋ', 'የቁልፍ አቋራጮች'],
@@ -44,6 +47,7 @@ export const T: Record<UiLang, Strings> = {
     exportTip: 'PDF ኣውርድ', settingsTip: 'ቅጥዕታት (ዕለትን ቋንቋታትን)', themeLight: 'ብሩህ ገጽታ', themeDark: 'ጸልማት ገጽታ', admin: 'ኣመሓዳሪ', church: 'መግለጺ ቤተ ክርስቲያን', signIn: 'እቶ', more: 'ተወሳኺ', exit: 'ውጻእ',
     noSlidesTitle: 'ነዛ ዕለት ስላይድ የለን', noSlidesSub: 'ካልእ ዕለት ፈትኑ።', changeDate: 'ዕለት ቀይር', copyLink: 'መካፈሊ ሊንክ ቅዳሕ', linkCopied: 'ሊንክ ተቐዲሑ', manual: 'መምርሒ ተጠቃሚ',
     pdfSub: n => `${n} ስላይዳት`, cancel: 'ሰርዝ', download: 'ኣውርድ', rendering: 'PDF ይዳሎ ኣሎ…',
+    allSlides: 'ኩሎም ስላይዳት', readingsOnly: 'ንባባት ጥራይ',
     exportReady: 'ፋይል ድሉው እዩ', exportAgain: 'መሊስካ ኣውርድ', exportFailed: 'ምውራድ ኣይተዓወተን', slide: 'ስላይድ',
     country: 'ሃገር', countrySub: 'ኣብ ጸሎት ዝጥቀሱ ፓትርያርክን ሃገርን ይውስን።', countryNames: { et: 'ኢትዮጵያ', er: 'ኤርትራ', both: 'ኢትዮጵያን ኤርትራን' },
     shortcutLabels: ['ዝሓለፈ / ዝቕጽል ስላይድ', 'ዝቕጽል ስላይድ', 'ብምሉእ ስክሪን ኣርኢ', 'ሓበሬታ ቅዳሴ', 'ካብ ምሉእ ስክሪን ውጻእ / ዕጾ', 'ሓጸርቲ መንገድታት ቁልፊ'],

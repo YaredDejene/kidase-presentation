@@ -79,6 +79,10 @@ export function parseRef(raw: string): ParsedRef | null {
  * otherwise the range reads "21-end". Unknown shapes come back unchanged.
  */
 export function formatRefEn(raw: string, lastVerse?: string): string {
+  // A range over two chapters names the book twice: "ገላ ም 1 ቁ 20-ገላ ም 2 ቁ 5" is Galatians 1:20-2:5.
+  const across = /^(.+\sም\s+\S+\s+ቁ\s+\d+)-(\D.*)$/u.exec(raw.trim());
+  const [start, end] = across ? [parseRef(across[1]), parseRef(across[2])] : [];
+  if (start?.bookEn && end?.bookEn === start.bookEn && !end.to) return `${start.bookEn} ${start.chapter}:${start.from}-${end.chapter}:${end.from}`;
   const p = parseRef(raw);
   if (!p || !p.bookEn) return raw;
   const to = p.to === 'end' ? (lastVerse ?? 'end') : p.to;

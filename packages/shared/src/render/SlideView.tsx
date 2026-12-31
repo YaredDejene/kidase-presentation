@@ -5,6 +5,7 @@ import '@fontsource-variable/noto-naskh-arabic';
 import type { TemplateDefinition, EnabledLanguage } from '../domain/entities/Template';
 import type { SlideBlock, SlideTitle } from '../domain/entities/Slide';
 import { firstText } from '../domain/entities/Presentation';
+import { withReadingReference } from '../services/PlaceholderService';
 import { computeFontScaleFactor } from './fontScale';
 import { wordGapEm } from './layoutMetrics';
 
@@ -255,7 +256,8 @@ export const SlideView: React.FC<SlideViewProps> = React.memo(({
 
   const renderFooter = () => {
     if (!footer) return null;
-    const { title: footerTitle, text: footerText } = footer;
+    const footerTitle = withReadingReference(footer.title, enabledLanguages);
+    const footerText = withReadingReference(footer.text, enabledLanguages);
     if (!footerTitle && !footerText) return null;
 
     const footerParts: React.ReactNode[] = [];

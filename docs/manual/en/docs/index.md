@@ -8,7 +8,7 @@ hide:
 
 [kidase.org](https://kidase.org) holds the Divine Liturgy (ቅዳሴ) of the Ethiopian and Eritrean Orthodox Tewahedo Church, laid out as slides with up to five languages side by side. Pick a date and kidase.org loads that day's Gitsawe readings and the anaphora that goes with them.
 
-You need a web browser and nothing else. kidase.org asks for no account and no install.
+You need a web browser and nothing else. There is nothing to install, and an account is optional.
 
 <video class="video" controls preload="none" playsinline poster="img/video-poster.jpg" src="https://yareddejene.github.io/kidase-media/kidase-guide.mp4" aria-label="kidase.org video tour"></video>
 
@@ -42,9 +42,17 @@ You need a web browser and nothing else. kidase.org asks for no account and no i
 
     ---
 
-    Download the slides as a PDF or send your setup to someone else.
+    Download all the slides or only the readings as a PDF, or send your setup to someone else.
 
     [Export and share](export-share.md)
+
+-   **Your church on the slides**
+
+    ---
+
+    Create a free church profile to show your church's own names and languages.
+
+    [Church profile](church-profile.md)
 
 </div>
 

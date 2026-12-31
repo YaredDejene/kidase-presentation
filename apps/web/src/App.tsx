@@ -324,14 +324,21 @@ export const App: React.FC = () => {
   const capacity = render ? languageCapacity(render) : 0;
   const toggleLang = (slot: LangSlot) => setActiveSlots(prev =>
     prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev);
-  // Stable identity so the memoized slide renderers skip work when the selection is unchanged.
-  const activeLanguages = useMemo(() => {
-    const shown = (render?.languages ?? []).filter(l => activeSlots.includes(l.slot));
+  const languagesFor = useCallback((slots: LangSlot[]) => {
+    const shown = (render?.languages ?? []).filter(l => slots.includes(l.slot));
     if (!profile?.languages.length) return shown;
     // The church's own order; languages it did not list follow in the presentation's order.
     const rank = (slot: LangSlot) => { const i = profile.languages.indexOf(slot); return i < 0 ? Infinity : i; };
     return shown.sort((a, b) => (rank(a.slot) === rank(b.slot) ? 0 : rank(a.slot) - rank(b.slot)));
-  }, [render, activeSlots, profile]);
+  }, [render, profile]);
+  // Stable identity so the memoized slide renderers skip work when the selection is unchanged.
+  const activeLanguages = useMemo(() => languagesFor(activeSlots), [languagesFor, activeSlots]);
+  /** For an export in other languages than those on screen, whose text may not be loaded yet. */
+  const loadSlides = async (slots: LangSlot[]): Promise<RenderPayload> => {
+    if (render && slots.every(s => render.includedSlots.includes(s))) return render;
+    const p = await fetchRender(selectedId, gregDate, isMehella, country, readingsParam, line, undefined, slots.join(','));
+    return { ...p, slides: fillChurchNames(p.slides, country, profile) };
+  };
 
   const churchRef = useRef(church);
   /** Stores a session and applies what is new in it: everything after signing in, later only the settings that changed. */
@@ -677,7 +684,7 @@ export const App: React.FC = () => {
           />
         )}
         {infoOpen && <InfoPanel t={t} uiLang={uiLang} onClose={() => setInfoOpen(false)} render={render} onJump={i => { setSlideIndex(i); setInfoOpen(false); }} />}
-        {exportOpen && render && complete && <ExportDialog t={t} onClose={() => setExportOpen(false)} payload={render} languages={activeLanguages} />}
+        {exportOpen && render && complete && <ExportDialog t={t} onClose={() => setExportOpen(false)} payload={render} uiLang={uiLang} isDark={isDark} activeSlots={activeSlots} capacity={capacity} languagesFor={languagesFor} loadSlides={loadSlides} />}
         {helpOpen && <HelpOverlay t={t} onClose={() => setHelpOpen(false)} />}
       </Suspense>
 
