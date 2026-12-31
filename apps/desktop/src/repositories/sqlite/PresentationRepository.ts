@@ -13,6 +13,7 @@ interface PresentationRow {
   is_primary: number;
   is_active: number;
   created_at: string;
+  updated_at?: string | null;
 }
 
 export class PresentationRepository implements IPresentationRepository {
@@ -27,6 +28,7 @@ export class PresentationRepository implements IPresentationRepository {
       isPrimary: row.is_primary === 1,
       isActive: row.is_active === 1,
       createdAt: row.created_at,
+      updatedAt: row.updated_at ?? undefined,
     };
   }
 

@@ -36,7 +36,17 @@ kubectl -n kidase create secret generic kidase-api \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n kidase rollout restart deployment/kidase-api
 ```
-Rotating `JWT_SECRET` signs every admin session out, which is the point.
+Rotating `JWT_SECRET` signs every admin and church session out, which is the point.
+
+### Password reset emails
+
+Churches that forget their password get a link by email through [Resend](https://resend.com). To switch it on:
+1. Add `kidase.org` as a domain in Resend, copy the DNS records it shows into Cloudflare, and wait until it is verified.
+2. Create an API key with sending access only, and add `RESEND_API_KEY` to the Secret above. `EMAIL_FROM` (default `Kidase <noreply@kidase.org>`) and `SITE_URL` (default `https://kidase.org`) are optional.
+
+Without the key everything else works, and reset links can be made by hand under Admin, Churches.
+
+Church accounts are in the `churches` and `church_usage` collections, which `.kidase` backups leave out on purpose. Back those up with Atlas.
 
 ## Deployer identity for GitHub Actions
 

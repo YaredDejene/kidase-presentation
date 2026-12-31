@@ -19,9 +19,25 @@ input::placeholder { color: var(--muted); }
 
 /* hover affordances (inline styles can't express :hover) */
 .ic:hover { background: var(--elevated); color: var(--text); }
+/* The language dropdown draws its own arrow. */
+.lang-pick > summary { list-style: none; }
+.lang-pick > summary::-webkit-details-marker { display: none; }
 .accent-btn:hover { background: var(--accent-hover) !important; }
 .outline-btn:hover { background: var(--elevated); color: var(--text); }
 .row-hover:hover { background: var(--elevated); }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 6px; }
 *::-webkit-scrollbar-track { background: transparent; }
+
+/* Admin on a phone: the menu above the page, and only the columns that fit. */
+@media (max-width: 768px) {
+  .admin-body { flex-direction: column; }
+  .admin-body > aside { width: auto !important; border-right: none !important; border-bottom: 1px solid var(--border); }
+  .admin-page { padding: 24px 16px 60px !important; }
+  .wide-only { display: none; }
+}
+.church-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.church-table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 10px 14px; }
+.church-table td { padding: 11px 14px; border-top: 1px solid var(--border); color: var(--text2); overflow-wrap: anywhere; }
+.church-table tbody tr { cursor: pointer; }
+.church-table tbody tr:hover { background: var(--elevated); }

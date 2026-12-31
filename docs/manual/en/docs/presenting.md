@@ -8,7 +8,7 @@
 | Bottom left | **Toggle thumbnails**, the **Previous** and **Next** arrows, and the slide counter (*1 / 617*). |
 | Center | The current slide. |
 | Under the slide | A progress line with a marker for each reading. |
-| Top right | Service title, **Option** badge, date, and the buttons **Liturgical context**, **Export / Download**, **Settings**, **More** (⋯) and **Project**. |
+| Top right | Service title, **Option** badge, date, and the buttons **About this service**, **Download PDF**, **Settings**, **Sign in** or **Church profile** (the person icon), **More** (⋯) and **Project**. |
 
 Click **Project** or press ++f++ for full screen. ++esc++ brings you back.
 
@@ -19,7 +19,7 @@ Click **Project** or press ++f++ for full screen. ++esc++ brings you back.
 | ++arrow-left++ / ++arrow-right++ | Previous / next slide |
 | ++space++ | Next slide |
 | ++f++ | Project fullscreen |
-| ++i++ | Liturgical info |
+| ++i++ | About this service |
 | ++esc++ | Exit fullscreen / close |
 | ++question++ | Keyboard shortcuts |
 
@@ -30,7 +30,7 @@ Click **Project** or press ++f++ for full screen. ++esc++ brings you back.
 When the priest moves to the Gospel and you are three slides behind, use one of these:
 
 - **Progress line.** Each marker under the slide stands for a reading: Pauline Epistle, Apostolic Epistle, Acts of the Apostles, Misbak, Gospel, and the anaphora.
-- **Liturgical context.** Press ++i++ or click ⓘ. The panel shows the **Date**, the **Feast** and the **Gitsawe readings** with references such as *Gospel · Matthew 8:23-end*. Click a reading to jump to it.
+- **About this service.** Press ++i++ or click ⓘ. The panel shows the **Date**, the **Feast** and the **Gitsawe readings** with references such as *Gospel · Matthew 8:23-end*. Click a reading to jump to it.
 - **Thumbnails** in the left column.
 
 ## Dark theme
