@@ -93,6 +93,15 @@ describe('admin auth + backup/restore', () => {
     expect(String(res.headers['content-disposition'])).toContain('.kidase');
   });
 
+  it('refuses a backup without slides and keeps the data', async () => {
+    const auth = { authorization: `Bearer ${await login()}` };
+    for (const data of [{}, { slides: [] }, { ...backup.data, slides: [] }]) {
+      const res = await app.inject({ method: 'POST', url: '/api/v1/admin/restore', headers: auth, payload: { data } });
+      expect(res.statusCode).toBe(400);
+    }
+    expect(await db.collection('presentations').countDocuments()).toBe(1);
+  });
+
   it('round-trips: backup → wipe → restore replaces all data and bumps contentVersion', async () => {
     const token = await login();
     const auth = { authorization: `Bearer ${token}` };

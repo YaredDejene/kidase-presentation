@@ -4,10 +4,12 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { toast } from '../store/toastStore';
 import { Template } from '@kidase/shared/domain/entities/Template';
 import { Variable } from '@kidase/shared/domain/entities/Variable';
-import { OrderedLanguage, getOrderedLanguages } from '@kidase/shared/domain/entities/Presentation';
+import { OrderedLanguage, getAllLanguages, getOrderedLanguages, type LangSlot } from '@kidase/shared/domain/entities/Presentation';
+import { onlyReadingSlides, withTitles } from '@kidase/shared/domain/titleSlide';
+import type { PdfChoice } from '../components/dialogs/ExportPdfDialog';
 import { Slide } from '@kidase/shared/domain/entities/Slide';
 
-function buildPerSlideMaps(slides: Slide[]) {
+function buildPerSlideMaps(slides: Slide[], slots?: LangSlot[], showTitles = false) {
   const store = useAppStore.getState();
   const templateMap = new Map<string, Template>();
   const variablesMap = new Map<string, Variable[]>();
@@ -15,9 +17,13 @@ function buildPerSlideMaps(slides: Slide[]) {
 
   for (const slide of slides) {
     const tmpl = store.getTemplateForSlide(slide);
-    if (tmpl) templateMap.set(slide.id, tmpl);
+    if (tmpl) templateMap.set(slide.id, showTitles ? { ...tmpl, definitionJson: withTitles(tmpl.definitionJson) } : tmpl);
     variablesMap.set(slide.id, store.getVariablesForSlide(slide));
-    languagesMap.set(slide.id, getOrderedLanguages(store.getLanguageSettingsForSlide(slide), store.getLanguageMapForSlide(slide)));
+    const settings = store.getLanguageSettingsForSlide(slide);
+    const map = store.getLanguageMapForSlide(slide);
+    const chosen = getAllLanguages(settings, map).filter(l => slots?.includes(l.slot));
+    // A slide from a kidase without any of the chosen languages keeps its own, so it is never blank.
+    languagesMap.set(slide.id, chosen.length ? chosen : getOrderedLanguages(settings, map));
   }
 
   return {
@@ -36,23 +42,26 @@ export function useExport(displaySlides: Slide[]) {
     ruleContextMeta,
   } = useAppStore();
 
-  const handleExportPdf = async () => {
+  const handleExportPdf = async ({ readingsOnly, slots }: PdfChoice) => {
     if (!currentPresentation || !currentTemplate) return;
+    const slides = readingsOnly ? onlyReadingSlides(displaySlides) : displaySlides;
 
     const filePath = await save({
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
-      defaultPath: `${currentPresentation.name}.pdf`,
+      defaultPath: readingsOnly
+        ? `${currentPresentation.name}_${ruleContextMeta?.date}_EC-${ruleContextMeta?.ethDate}_readings.pdf`
+        : `${currentPresentation.name}.pdf`,
     });
 
     if (!filePath) return;
 
-    const progress = toast.progress(t('exportingPdf', { total: displaySlides.length }));
-    const { templateMap, variablesMap, languagesMap } = buildPerSlideMaps(displaySlides);
+    const progress = toast.progress(t('exportingPdf', { total: slides.length }));
+    const { templateMap, variablesMap, languagesMap } = buildPerSlideMaps(slides, slots, readingsOnly);
 
     try {
       const { pdfExportService } = await import('../services/PdfExportService');
       const blob = await pdfExportService.exportToPdf(
-        displaySlides,
+        slides,
         currentTemplate,
         currentVariables,
         getOrderedLanguages(currentPresentation.languageSettings, currentPresentation.languageMap),

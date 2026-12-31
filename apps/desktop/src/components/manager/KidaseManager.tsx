@@ -183,6 +183,7 @@ export const KidaseManager: React.FC = () => {
                 <th>{t('slides')}</th>
                 <th>{t('languages')}</th>
                 <th>{t('created')}</th>
+                <th>{t('lastUpdated')}</th>
                 <th></th>
               </tr>
             </thead>
@@ -207,6 +208,7 @@ export const KidaseManager: React.FC = () => {
                   <td>{slideCount}</td>
                   <td className="manager-cell-langs">{getLanguages(p)}</td>
                   <td className="manager-cell-date">{formatDate(p.createdAt)}</td>
+                  <td className="manager-cell-date">{p.updatedAt ? formatDate(p.updatedAt) : '--'}</td>
                   <td className="manager-cell-actions">
                     <button
                       className="manager-btn-delete"

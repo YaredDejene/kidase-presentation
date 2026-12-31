@@ -247,6 +247,104 @@ pub fn run() {
             "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "add_language_slots_9_to_24",
+            sql: r#"
+                ALTER TABLE variables ADD COLUMN value_lang9 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang10 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang11 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang12 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang13 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang14 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang15 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang16 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang17 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang18 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang19 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang20 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang21 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang22 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang23 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE variables ADD COLUMN value_lang24 TEXT NOT NULL DEFAULT '';
+                ALTER TABLE verses ADD COLUMN title_lang9 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang10 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang11 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang12 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang13 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang14 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang15 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang16 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang17 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang18 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang19 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang20 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang21 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang22 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang23 TEXT;
+                ALTER TABLE verses ADD COLUMN title_lang24 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang9 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang10 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang11 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang12 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang13 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang14 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang15 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang16 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang17 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang18 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang19 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang20 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang21 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang22 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang23 TEXT;
+                ALTER TABLE verses ADD COLUMN text_lang24 TEXT;
+            "#,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 16,
+            description: "add_updated_at_to_presentations",
+            // Triggers, so every way of changing a kidase (edits, imports, replacing) records the date.
+            sql: r#"
+                ALTER TABLE presentations ADD COLUMN updated_at TEXT;
+                CREATE TRIGGER presentations_updated AFTER UPDATE OF name, type, template_id, language_map, language_settings ON presentations
+                WHEN OLD.name IS NOT NEW.name OR OLD.type IS NOT NEW.type OR OLD.template_id IS NOT NEW.template_id
+                  OR OLD.language_map IS NOT NEW.language_map OR OLD.language_settings IS NOT NEW.language_settings
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id; END;
+                CREATE TRIGGER slides_inserted AFTER INSERT ON slides
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.presentation_id; END;
+                CREATE TRIGGER slides_updated AFTER UPDATE ON slides
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.presentation_id; END;
+                CREATE TRIGGER slides_deleted AFTER DELETE ON slides
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = OLD.presentation_id; END;
+                CREATE TRIGGER variables_updated AFTER UPDATE ON variables
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.presentation_id; END;
+            "#,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 17,
+            description: "updated_at_only_on_real_changes",
+            // Saving the settings rewrites every value, also unchanged ones, with '' where a column was empty.
+            sql: r#"
+                DROP TRIGGER slides_updated;
+                CREATE TRIGGER slides_updated AFTER UPDATE ON slides
+                WHEN (ifnull(OLD.presentation_id, ''), ifnull(OLD.slide_order, ''), ifnull(OLD.line_id, ''), ifnull(OLD.title_json, ''), ifnull(OLD.blocks_json, ''), ifnull(OLD.notes, ''), ifnull(OLD.is_disabled, ''), ifnull(OLD.footer_json, ''), ifnull(OLD.is_dynamic, ''), ifnull(OLD.template_override_id, ''))
+                  IS NOT (ifnull(NEW.presentation_id, ''), ifnull(NEW.slide_order, ''), ifnull(NEW.line_id, ''), ifnull(NEW.title_json, ''), ifnull(NEW.blocks_json, ''), ifnull(NEW.notes, ''), ifnull(NEW.is_disabled, ''), ifnull(NEW.footer_json, ''), ifnull(NEW.is_dynamic, ''), ifnull(NEW.template_override_id, ''))
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.presentation_id; END;
+                DROP TRIGGER variables_updated;
+                CREATE TRIGGER variables_updated AFTER UPDATE ON variables
+                WHEN (ifnull(OLD.name, ''), ifnull(OLD.value, ''), ifnull(OLD.value_lang1, ''), ifnull(OLD.value_lang2, ''), ifnull(OLD.value_lang3, ''), ifnull(OLD.value_lang4, ''), ifnull(OLD.value_lang5, ''), ifnull(OLD.value_lang6, ''), ifnull(OLD.value_lang7, ''), ifnull(OLD.value_lang8, ''), ifnull(OLD.value_lang9, ''), ifnull(OLD.value_lang10, ''), ifnull(OLD.value_lang11, ''), ifnull(OLD.value_lang12, ''), ifnull(OLD.value_lang13, ''), ifnull(OLD.value_lang14, ''), ifnull(OLD.value_lang15, ''), ifnull(OLD.value_lang16, ''), ifnull(OLD.value_lang17, ''), ifnull(OLD.value_lang18, ''), ifnull(OLD.value_lang19, ''), ifnull(OLD.value_lang20, ''), ifnull(OLD.value_lang21, ''), ifnull(OLD.value_lang22, ''), ifnull(OLD.value_lang23, ''), ifnull(OLD.value_lang24, ''))
+                  IS NOT (ifnull(NEW.name, ''), ifnull(NEW.value, ''), ifnull(NEW.value_lang1, ''), ifnull(NEW.value_lang2, ''), ifnull(NEW.value_lang3, ''), ifnull(NEW.value_lang4, ''), ifnull(NEW.value_lang5, ''), ifnull(NEW.value_lang6, ''), ifnull(NEW.value_lang7, ''), ifnull(NEW.value_lang8, ''), ifnull(NEW.value_lang9, ''), ifnull(NEW.value_lang10, ''), ifnull(NEW.value_lang11, ''), ifnull(NEW.value_lang12, ''), ifnull(NEW.value_lang13, ''), ifnull(NEW.value_lang14, ''), ifnull(NEW.value_lang15, ''), ifnull(NEW.value_lang16, ''), ifnull(NEW.value_lang17, ''), ifnull(NEW.value_lang18, ''), ifnull(NEW.value_lang19, ''), ifnull(NEW.value_lang20, ''), ifnull(NEW.value_lang21, ''), ifnull(NEW.value_lang22, ''), ifnull(NEW.value_lang23, ''), ifnull(NEW.value_lang24, ''))
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.presentation_id; END;
+                CREATE TRIGGER variables_inserted AFTER INSERT ON variables
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.presentation_id; END;
+                CREATE TRIGGER variables_deleted AFTER DELETE ON variables
+                BEGIN UPDATE presentations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = OLD.presentation_id; END;
+            "#,
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

@@ -62,6 +62,7 @@
   "failedToDeleteTemplate": "Failed to delete template",
   "maxLanguages": "Max Languages",
   "created": "Created",
+  "lastUpdated": "Last updated",
   "name": "Name",
   "type": "Type",
   "slides": "Slides",

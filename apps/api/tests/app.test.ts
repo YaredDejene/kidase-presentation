@@ -4,7 +4,7 @@ import { MongoClient, Db } from 'mongodb';
 import type { FastifyInstance } from 'fastify';
 import { createMongoRepositories, ensureIndexes } from '../src/repositories/mongo';
 import { importKidaseBackup, KidaseBackup } from '../src/importer/kidaseImporter';
-import { buildApp } from '../src/app';
+import { buildApp, withLanguages } from '../src/app';
 import { bumpContentVersion, getContentVersion } from '../src/contentVersion';
 
 const templateDef = {
@@ -101,6 +101,31 @@ describe('public API', () => {
     // boundary: no engine/rule/variable data leaks
     expect(JSON.stringify(body)).not.toContain('ruleJson');
     expect(res.headers.etag).toBeTruthy();
+  });
+
+  it('GET /:id/render?langs= sends slide text only for the wanted languages', async () => {
+    const result = {
+      languages: [
+        { slot: 'Lang1', name: "Ge'ez", enabled: true },
+        { slot: 'Lang2', name: 'Amharic', enabled: true },
+        { slot: 'Lang5', name: 'Afaan Oromoo', enabled: false },
+      ],
+      templates: { t1: { languages: [{}, {}] } },
+      slides: [{ title: { Lang1: 't' }, footer: null, block: { Lang1: 'a', Lang2: 'b', Lang5: 'c' } }],
+    } as unknown as Parameters<typeof withLanguages>[0];
+    const cut = (langs: string) => { const r = withLanguages(result, langs); return [r.includedSlots, r.slides[0].block]; };
+
+    // By slot or by name, in display order; titles and the language list stay whole.
+    expect(cut('Lang5')).toEqual([['Lang5'], { Lang5: 'c' }]);
+    expect(cut('afaan-oromoo,Lang1')).toEqual([['Lang1', 'Lang5'], { Lang1: 'a', Lang5: 'c' }]);
+    expect(withLanguages(result, 'Lang5')).toMatchObject({ languages: result.languages, slides: [{ title: { Lang1: 't' } }] });
+    // "default" and unknown names fall back to the presentation's own selection, capped at the template's rows.
+    expect(cut('default')).toEqual([['Lang1', 'Lang2'], { Lang1: 'a', Lang2: 'b' }]);
+    expect(cut('klingon')[0]).toEqual(['Lang1', 'Lang2']);
+
+    const get = async (q = '') => (await app.inject({ method: 'GET', url: `/api/v1/presentations/p1/render?date=2026-06-25${q}` })).json();
+    expect((await get()).includedSlots).toBeUndefined();
+    expect(await get('&langs=default&limit=1')).toMatchObject({ includedSlots: ['Lang1'], totalSlides: 2, slides: [{ block: { Lang1: 'First' } }] });
   });
 
   it('GET /:id/render?limit= returns only the first slides, with everything else intact', async () => {

@@ -8,7 +8,11 @@
  */
 
 /** Ordered array of all language slots. Every per-language list in the app derives from this. */
-export const LANG_SLOTS = ['Lang1', 'Lang2', 'Lang3', 'Lang4', 'Lang5', 'Lang6', 'Lang7', 'Lang8'] as const;
+export const LANG_SLOTS = [
+  'Lang1', 'Lang2', 'Lang3', 'Lang4', 'Lang5', 'Lang6', 'Lang7', 'Lang8',
+  'Lang9', 'Lang10', 'Lang11', 'Lang12', 'Lang13', 'Lang14', 'Lang15', 'Lang16',
+  'Lang17', 'Lang18', 'Lang19', 'Lang20', 'Lang21', 'Lang22', 'Lang23', 'Lang24',
+] as const;
 
 /** Language slot identifiers used across the app */
 export type LangSlot = (typeof LANG_SLOTS)[number];
@@ -22,7 +26,23 @@ export const DEFAULT_LANG_COLORS: Record<LangSlot, string> = {
   Lang5: '#FFA500',
   Lang6: '#7FFFD4',
   Lang7: '#F0E68C',
-  Lang8: '#FF6347',
+  Lang8: '#FFFFFF', // Geez Transliteration, same as Geez (Lang1)
+  Lang9: '#FF69B4',
+  Lang10: '#ADFF2F',
+  Lang11: '#87CEFA',
+  Lang12: '#FFD700',
+  Lang13: '#DDA0DD',
+  Lang14: '#40E0D0',
+  Lang15: '#FFA07A',
+  Lang16: '#B0E0E6',
+  Lang17: '#F5DEB3',
+  Lang18: '#98FB98',
+  Lang19: '#FFB6C1',
+  Lang20: '#E6E6FA',
+  Lang21: '#00FA9A',
+  Lang22: '#FFDAB9',
+  Lang23: '#AFEEEE',
+  Lang24: '#EEE8AA',
 };
 
 /** Any per-slot record of text: slide title/blocks/footer, language names, etc. */
@@ -91,6 +111,8 @@ export interface Presentation {
   isPrimary: boolean;
   isActive: boolean;
   createdAt: string;
+  /** Last change to its slides, variables or settings, kept by the desktop database; missing until the first one. */
+  updatedAt?: string;
 }
 
 // Helper to convert LanguageMap to LanguageSettings
@@ -115,20 +137,36 @@ export interface PresentationLanguage extends OrderedLanguage {
   enabled: boolean;
 }
 
+/** Languages that come first, in this order, when a presentation still has its imported (slot) order. */
+const PREFERRED_ORDER = [
+  ['geez', "ge'ez", 'ግዕዝ'],
+  ['geez transliteration', "ge'ez transliteration", 'transliteration'],
+  ['amharic', 'አማርኛ'],
+  ['tigrigna', 'tigrinya', 'ትግርኛ'],
+  ['afaan oromoo', 'afan oromo', 'oromo', 'oromiffa'],
+  ['english'],
+];
+const preferredRank = (name: string) => {
+  const i = PREFERRED_ORDER.findIndex(names => names.includes(name.trim().toLowerCase()));
+  return i < 0 ? PREFERRED_ORDER.length : i;
+};
+
 // Helper to get every configured language in display order, enabled or not
 export function getAllLanguages(settings: LanguageSettings | undefined, map: LanguageMap): PresentationLanguage[] {
-  if (!settings) {
-    // Fallback to languageMap for backward compatibility
-    return LANG_SLOTS
-      .filter(slot => map[slot])
-      .map(slot => ({ slot, name: map[slot]!, enabled: true }));
-  }
-
-  return LANG_SLOTS
-    .filter(slot => settings[slot])
-    .map(slot => ({ slot, ...settings[slot]! }))
-    .sort((a, b) => a.order - b.order)
-    .map(({ slot, name, enabled, color }) => (color ? { slot, name, enabled, color } : { slot, name, enabled }));
+  const langs: PresentationLanguage[] = LANG_SLOTS
+    .filter(slot => (settings ? settings[slot] : map[slot]))
+    .map(slot => {
+      if (!settings) return { slot, name: map[slot]!, enabled: true }; // older presentations have only languageMap
+      const { name, enabled, color } = settings[slot]!;
+      return color ? { slot, name, enabled, color } : { slot, name, enabled };
+    });
+  const order = (l: PresentationLanguage) => settings?.[l.slot]?.order ?? 0;
+  // An order that still follows the slots was never changed by hand, so the preferred order applies.
+  // The sort is stable, so languages outside the list keep their slot order.
+  const reordered = langs.some((l, i) => i > 0 && order(l) < order(langs[i - 1]));
+  return reordered
+    ? langs.sort((a, b) => order(a) - order(b))
+    : langs.sort((a, b) => preferredRank(a.name) - preferredRank(b.name));
 }
 
 // Helper to get enabled languages in order

@@ -20,9 +20,12 @@ const BOOKS: Record<string, string> = {
   'ኤፌ': 'Ephesians',
   'ፊልጵ': 'Philippians',
   'ቆላስ': 'Colossians',
+  'ቈላ': 'Colossians',
   '1ኛ ተሰሎ': '1 Thessalonians',
   '1ተሰሎ': '1 Thessalonians',
+  '1ኛ ተሰ': '1 Thessalonians',
   '2ኛ ተሰሎ': '2 Thessalonians',
+  '2ኛ ተሰ': '2 Thessalonians',
   '1ኛ ጢሞ': '1 Timothy',
   '2ኛ ጢሞ': '2 Timothy',
   'ቲቶ': 'Titus',
@@ -45,6 +48,7 @@ const BOOKS: Record<string, string> = {
   'ራእየ ዮሐንስ': 'Revelation',
   'ራዕየ ዮሐንስ': 'Revelation',
   'ራዕ ዮሐ': 'Revelation',
+  'ራእ ዮሐ': 'Revelation',
   'ራዕይ': 'Revelation',
   'መዝ': 'Psalm',
 };
@@ -75,6 +79,10 @@ export function parseRef(raw: string): ParsedRef | null {
  * otherwise the range reads "21-end". Unknown shapes come back unchanged.
  */
 export function formatRefEn(raw: string, lastVerse?: string): string {
+  // A range over two chapters names the book twice: "ገላ ም 1 ቁ 20-ገላ ም 2 ቁ 5" is Galatians 1:20-2:5.
+  const across = /^(.+\sም\s+\S+\s+ቁ\s+\d+)-(\D.*)$/u.exec(raw.trim());
+  const [start, end] = across ? [parseRef(across[1]), parseRef(across[2])] : [];
+  if (start?.bookEn && end?.bookEn === start.bookEn && !end.to) return `${start.bookEn} ${start.chapter}:${start.from}-${end.chapter}:${end.from}`;
   const p = parseRef(raw);
   if (!p || !p.bookEn) return raw;
   const to = p.to === 'end' ? (lastVerse ?? 'end') : p.to;

@@ -46,6 +46,9 @@ cp apps/api/.env.example apps/api/.env
 | `ADMIN_EMAIL`    | `admin@church.org`            | Admin login email (`/admin/login`)                     |
 | `ADMIN_PASSWORD` | `changeme`                    | Admin login password — change in production            |
 | `JWT_SECRET`     | `dev-insecure-secret-change-me` | Secret used to sign admin JWTs — change in production |
+| `RESEND_API_KEY` | none                          | Resend key for password reset emails; without it they are off |
+| `EMAIL_FROM`     | `Kidase <noreply@kidase.org>` | Sender of those emails                                 |
+| `SITE_URL`       | `http://localhost:5174` (production: `https://kidase.org`) | Web app address used in reset links |
 
 `.env` is gitignored; only `.env.example` is committed.
 
@@ -124,6 +127,8 @@ After seeding, try the endpoints below in `/docs`.
 | `POST /api/v1/admin/login`                            | Sign in (email+password) → JWT bearer token                         |
 | `GET /api/v1/admin/backup` *(auth)*                   | Download a full `.kidase` backup of all collections                 |
 | `POST /api/v1/admin/restore` *(auth)*                 | Restore a `.kidase` backup (replaces all data, bumps cache version) |
+| `/api/v1/church/*`                                    | Church accounts: `signup`, `login`, `me`, `profile`, `account`, `forgot`, `reset`, `delete`, `ping` |
+| `/api/v1/admin/churches` *(auth)*                     | Churches and their use of the app; disable, reset link, delete |
 
 **Render query params:** `date` = `YYYY-MM-DD` (defaults to today); `mehella` =
 `1`/`true` for the Mehella variant.
