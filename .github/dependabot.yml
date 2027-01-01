@@ -26,6 +26,9 @@ updates:
         patterns: ["fastify", "@fastify/*"]
       dev:
         dependency-type: development
+      # Everything else in one pull request. Separate ones only show up three at a time.
+      libraries:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
