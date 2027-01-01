@@ -57,12 +57,15 @@ export const makeResetLink = async (token: string, id: string) => (await churchC
 export const removeChurch = (token: string, id: string) => churchCall(token, 'DELETE', `/${id}`);
 
 export interface ServiceSettings { background: string | null; languages: LangSlot[] }
+/** A Mahlet has a color per part; `background` is the one of the sung parts. */
+export interface MahletSettings extends ServiceSettings { heading: string | null; recited: string | null }
 /** Only what changed, so a page opened earlier cannot put back old values. */
-export interface SiteSettingsChange { kidase?: Partial<ServiceSettings>; kidan?: Partial<ServiceSettings>; showKidan?: boolean }
-export interface SiteSettings { kidase: ServiceSettings; kidan: ServiceSettings; showKidan: boolean }
+export interface SiteSettingsChange { kidase?: Partial<ServiceSettings>; kidan?: Partial<ServiceSettings>; mahlet?: Partial<MahletSettings>; showKidan?: boolean; showMahlet?: boolean }
+export interface SiteSettings { kidase: ServiceSettings; kidan: ServiceSettings; mahlet: MahletSettings; showKidan: boolean; showMahlet: boolean }
 /** One service as the templates and the presentation define it, before any setting. */
-export interface ServiceSample { languages: PresentationLanguage[]; capacity: number; template: TemplateDefinition | null; block: SlideBlock | null }
-export interface SiteSettingsPage { settings: SiteSettings; samples: { kidase: ServiceSample | null; kidan: ServiceSample | null } }
+export interface ServiceSample { languages: PresentationLanguage[]; capacity: number; template: TemplateDefinition | null; block: SlideBlock | null; parts?: { heading: PartSample | null; recited: PartSample | null } }
+export interface PartSample { template: TemplateDefinition; block: SlideBlock }
+export interface SiteSettingsPage { settings: SiteSettings; samples: { kidase: ServiceSample | null; kidan: ServiceSample | null; mahlet: ServiceSample | null } }
 
 async function settingsCall<T>(token: string, body?: SiteSettingsChange): Promise<T> {
   const res = await fetch(`${BASE}/api/v1/admin/site-settings`, {

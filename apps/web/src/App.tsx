@@ -1,14 +1,14 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { LangSlot, Country } from '@kidase/shared';
-import { isVerseSlide, isStandaloneService, fillChurchNames, DEFAULT_LANG_COLORS } from '@kidase/shared';
-import { fetchPresentations, fetchRender, RenderPayload } from './api/client';
+import type { LangSlot, Country, MahletDay, Service } from '@kidase/shared';
+import { isVerseSlide, serviceOf, fillChurchNames, DEFAULT_LANG_COLORS } from '@kidase/shared';
+import { fetchMahletDays, fetchPresentations, fetchRender, RenderPayload } from './api/client';
 import { ChurchError, STORE as CHURCH_STORE, finishSignOut, forgetSession, loadSession, ping, renewSession, storageCleared, storeSession, type ChurchSession } from './church/churchApi';
 import { WebSlideRenderer } from './components/WebSlideRenderer';
 import { Stage } from './components/Stage';
 import { InfoPanel, readingLabel } from './components/InfoPanel';
 import { toEC } from 'kenat';
 import { themeVars, iconBtn, ThemeName } from './theme';
-import { T, T_KIDAN, UiLang, LANG_BY_SLOT, ethDateText, langName } from './i18n';
+import { T, T_SERVICE, UiLang, LANG_BY_SLOT, ethDateText, langName, type Strings } from './i18n';
 import * as I from './icons';
 
 /** Slides in the first, small render request; enough for the title slide and the thumbnails in view. */
@@ -103,21 +103,27 @@ function readLink(): Link {
 }
 const LINK = readLink();
 if (location.search) { try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ } }
-/** One viewer, two services: /kidan shows the Kidan, every other path the Kidase. The switch in the toolbar links between them. */
-const KIDAN = /^\/kidan\/?$/.test(location.pathname);
-const SERVICES = [
-  { kidan: false, href: '/', amh: 'ቅዳሴ', latin: 'KIDASE' },
-  { kidan: true, href: '/kidan', amh: 'ኪዳን', latin: 'KIDAN' },
+/** One viewer, three services: /kidan and /mahlet show their own, every other path the Kidase. The switch in the toolbar links between them. */
+const SERVICE: Service = (/^\/(kidan|mahlet)\/?$/.exec(location.pathname)?.[1] as Service | undefined) ?? 'kidase';
+const KIDASE = SERVICE === 'kidase';
+/** A Mahlet is made for one day, so the date decides which one is open. */
+const MAHLET = SERVICE === 'mahlet';
+const SERVICES: { key: Service; href: string; amh: string; latin: string }[] = [
+  { key: 'kidase', href: '/', amh: 'ቅዳሴ', latin: 'KIDASE' },
+  { key: 'kidan', href: '/kidan', amh: 'ኪዳን', latin: 'KIDAN' },
+  { key: 'mahlet', href: '/mahlet', amh: 'ማኅሌት', latin: 'MAHLET' },
 ];
-if (KIDAN) {
-  document.title = 'Kidan Presentation · ኪዳን';
-  document.querySelector('meta[name="description"]')?.setAttribute('content', 'Free Ethiopian and Eritrean Orthodox Tewahedo Kidan (ኪዳን) slides for church projection. Download as PDF.');
-  document.querySelector('link[rel="canonical"]')?.setAttribute('href', 'https://kidase.org/kidan');
+const OWN = SERVICES.find(s => s.key === SERVICE)!;
+if (!KIDASE) {
+  const name = MAHLET ? 'Mahlet' : 'Kidan';
+  document.title = `${name} Presentation · ${OWN.amh}`;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', `Free Ethiopian and Eritrean Orthodox Tewahedo ${name} (${OWN.amh}) slides for church projection${MAHLET ? ', by feast day' : ''}. Download as PDF.`);
+  document.querySelector('link[rel="canonical"]')?.setAttribute('href', `https://kidase.org${OWN.href}`);
 }
 const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-');
 const COUNTRY_WORD: Record<Country, string> = { et: 'ethiopia', er: 'eritrea', both: 'ethiopia-eritrea' };
 
-interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; kidaseLangs?: LangSlot[]; kidanLangs?: LangSlot[]; kidaseColor?: string; kidanColor?: string }
+type Prefs = { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean } & { [K in `${Service}Langs`]?: LangSlot[] } & { [K in `${Service}Color`]?: string };
 interface Session { day: string; /** From a share link, so a refresh keeps them. */ languages?: LangSlot[]; presentation?: string; slide: number; date?: string; line?: string; readings?: Record<string, number> }
 function readJson<T>(store: Storage, key: string): T | null {
   try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; }
@@ -125,9 +131,14 @@ function readJson<T>(store: Storage, key: string): T | null {
 const PREFS: Prefs = readJson<Prefs>(localStorage, 'kidase_prefs') ?? {};
 const readToday = <S extends { day: string }>(key: string): S | null => { const s = readJson<S>(sessionStorage, key); return s?.day === todayIso() ? s : null; };
 // The services share the date; each keeps its own place and slide languages.
-const SESSION_KEY = KIDAN ? 'kidan_session' : 'kidase_session';
+const SESSION_KEY = `${SERVICE}_session`;
 const SESSION = readToday<Session>(SESSION_KEY);
-const START_DATE = LINK.date ?? readToday<{ day: string; date: string }>('kidase_date')?.date ?? todayIso();
+const START_DATE = (() => {
+  const date = LINK.date ?? readToday<{ day: string; date: string }>('kidase_date')?.date ?? todayIso();
+  // A Mahlet is looked up by its Ethiopian date, so a date that does not exist opens today's page instead.
+  if (MAHLET) { try { toEC(...date.split('-').map(Number) as [number, number, number]); } catch { return todayIso(); } }
+  return date;
+})();
 // The gitsawe option and readings picked for a date belong to that date only; a share link brings its own.
 const PICKED = !LINK.date && SESSION?.date === START_DATE ? SESSION : null;
 
@@ -136,13 +147,13 @@ const CHURCH = loadSession();
 /** Where the languages on screen come from. Only picked ones are saved as the visitor's own; "default" follows the website's. */
 type LangSource = 'link' | 'church' | 'picked' | 'default';
 const [START_SOURCE, START_LANGUAGES] = ((): [LangSource, LangSlot[]] => {
-  const own = CHURCH ? CHURCH.church.profile.languages : (KIDAN ? PREFS.kidanLangs : PREFS.kidaseLangs) ?? [];
+  const own = CHURCH ? CHURCH.church.profile.languages : PREFS[`${SERVICE}Langs`] ?? [];
   if (LINK.languages) return ['link', own];
   if (SESSION?.languages?.length) return ['link', SESSION.languages];
   return [!own.length ? 'default' : CHURCH ? 'church' : 'picked', own];
 })();
 /** The slide colour seen last, so the bars have it before the slides arrive. */
-const START_COLOR = KIDAN ? PREFS.kidanColor ?? '#0B1D3A' : PREFS.kidaseColor;
+const START_COLOR = PREFS[`${SERVICE}Color`] ?? { kidase: undefined, kidan: '#0B1D3A', mahlet: '#500D13' }[SERVICE];
 /** Token of a password reset link, taken out of the address bar at once. */
 function takeResetToken(): string | null {
   const token = /^#reset=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
@@ -170,14 +181,27 @@ export const App: React.FC = () => {
   const isNarrow = useMediaQuery('(max-width: 430px)');
   const [theme, setTheme] = useState<ThemeName>(PREFS.theme ?? 'dark');
   const [uiLang, setUiLang] = useState<UiLang>(PREFS.ui ?? 'en');
-  /** The switch only shows once both services have a presentation. */
-  const [bothServices, setBothServices] = useState(false);
-  const [defaultId, setDefaultId] = useState<string>('');
+  /** The services with a presentation; the switch needs at least two. */
+  const [published, setPublished] = useState<Service[]>([]);
+  const [listedId, setListedId] = useState<string>('');
   // The remembered liturgy is only used once the list confirms it still exists (data reloads change ids).
-  const [selectedId, setSelectedId] = useState<string>('');
-  const wantedId = useRef<string | undefined>(LINK.presentation ?? SESSION?.presentation);
+  const [pickedId, setPickedId] = useState<string>('');
+  const wantedId = useRef<string | undefined>(LINK.presentation ?? (MAHLET ? PICKED : SESSION)?.presentation);
   const [gregDate, setGregDate] = useState<string>(START_DATE);
-  const [isMehella, setIsMehella] = useState(!KIDAN && (LINK.mehella ?? PREFS.mehella ?? false));
+  // The Mahlets of the year of the date and of the years around it, for the date picker and the next one.
+  const [mahletDays, setMahletDays] = useState<{ year: number; days: MahletDay[] } | null>(null);
+  const ethYear = useMemo(() => { if (!MAHLET) return 0; const [y, m, d] = gregDate.split('-').map(Number); return toEC(y, m, d).year; }, [gregDate]);
+  const daysKnown = mahletDays?.year === ethYear;
+  const markedDates = useMemo(() => MAHLET ? [...new Set(mahletDays?.days.map(d => d.date))] : undefined, [mahletDays]);
+  const decks = useMemo(() => daysKnown ? mahletDays.days.filter(d => d.date === gregDate) : [], [daysKnown, mahletDays, gregDate]);
+  const selectedId = MAHLET ? (decks.find(d => d.presentationId === (pickedId || wantedId.current)) ?? decks[0])?.presentationId ?? '' : pickedId;
+  /** A day without a Mahlet has nothing to project or download. */
+  const emptyDay = MAHLET && daysKnown && !selectedId;
+  const defaultId = MAHLET ? decks[0]?.presentationId ?? '' : listedId;
+  /** Another Mahlet starts at its cover, whatever a link or the last visit asked for. */
+  const openDeck = (id: string) => { wantedId.current = undefined; pendingSlide.current = 0; setPickedId(id); setSlideIndex(0); };
+  const changeDate = (date: string) => { setGregDate(date); setReadingChoice({}); setLine(''); if (MAHLET) openDeck(''); };
+  const [isMehella, setIsMehella] = useState(KIDASE && (LINK.mehella ?? PREFS.mehella ?? false));
   const [country, setCountry] = useState<Country>(LINK.country ?? CHURCH?.church.profile.prayerCountry ?? PREFS.country ?? 'et');
   // Picked alternatives for readings that list more than one; a new date starts from the first of each.
   const [readingChoice, setReadingChoice] = useState<Record<string, number>>(LINK.readings ?? PICKED?.readings ?? {});
@@ -186,10 +210,12 @@ export const App: React.FC = () => {
   const readingsParam = Object.entries(readingChoice).filter(([, n]) => n > 0).map(([k, n]) => `${k}:${n}`).join(',');
   const [activeSlots, setActiveSlots] = useState<LangSlot[]>(START_LANGUAGES);
   const [langSource, setLangSource] = useState<LangSource>(START_SOURCE);
+  // Keeps a chosen language that the open Mahlet lacks, for the next Mahlet that has it.
+  const wantedLangs = useRef(START_LANGUAGES);
   // Read by the render effect, which should not run again when it changes.
   const langSourceRef = useRef(langSource);
   langSourceRef.current = langSource;
-  const pendingSlide = useRef<number>(LINK.slide ?? SESSION?.slide ?? 0);
+  const pendingSlide = useRef<number>(LINK.slide ?? (MAHLET ? PICKED : SESSION)?.slide ?? 0);
   // Language names from a share link, resolved against the payload once it arrives.
   const pendingLanguages = useRef<string[] | undefined>(LINK.languages);
   // Languages the payload is asked to carry text for; only the shown ones, so 24 cost no more than 5.
@@ -208,7 +234,7 @@ export const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   /** Raised by the Retry button to load again. */
   const [attempt, setAttempt] = useState(0);
-  /** Website settings were saved in Admin. The slides reload on leaving it: hiding the Kidan from /kidan goes to another page. */
+  /** Website settings were saved in Admin. The slides reload on leaving it: hiding the service on screen goes to another page. */
   const [settingsSaved, setSettingsSaved] = useState(false);
 
   const [railOpen, setRailOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
@@ -237,35 +263,49 @@ export const App: React.FC = () => {
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const t = useMemo(() => (KIDAN ? { ...T[uiLang], ...T_KIDAN[uiLang] } : T[uiLang]), [uiLang]);
+  const t = useMemo(() => ({ ...T[uiLang], ...T_SERVICE[SERVICE][uiLang] }), [uiLang]);
   const isDark = theme === 'dark';
   useEffect(() => { document.documentElement.lang = uiLang; }, [uiLang]);
 
   useEffect(() => {
     fetchPresentations().then(all => {
-      const list = all.filter(p => isStandaloneService(p.type) === KIDAN);
-      // No Kidan published yet: this address shows the Kidase.
-      if (KIDAN && !list.length && all.length) { location.replace('/'); return; }
-      setBothServices(list.length > 0 && list.length < all.length);
+      const list = all.filter(p => serviceOf(p.type) === SERVICE);
+      // Nothing published for this service: its address shows the Kidase.
+      if (!KIDASE && !list.length && all.length) { location.replace('/'); return; }
+      setPublished(SERVICES.map(s => s.key).filter(key => all.some(p => serviceOf(p.type) === key)));
       if (!list.length) throw new Error('No presentations');
-      setDefaultId(list[0].id);
+      if (MAHLET) return; // the date picks it
+      setListedId(list[0].id);
       // A restore can change the ids, so a presentation that is gone gives way to one that exists.
-      setSelectedId(prev => [prev, wantedId.current].find(id => list.some(p => p.id === id)) ?? list[0].id);
+      setPickedId(prev => [prev, wantedId.current].find(id => list.some(p => p.id === id)) ?? list[0].id);
     }).catch(e => {
-      if (selectedId) return; // the slides are loading too and report their own error
+      if (selectedId || MAHLET) return; // the slides, or the days of the Mahlet, are loading too and report their own error
       setError(String(e.message ?? e)); setLoading(false);
     });
   }, [attempt]);
+
+  useEffect(() => {
+    if (!MAHLET) return;
+    let cancelled = false;
+    Promise.all([ethYear - 1, ethYear, ethYear + 1].map(fetchMahletDays))
+      .then(years => { if (!cancelled) setMahletDays({ year: ethYear, days: years.flat() }); })
+      .catch(e => { if (!cancelled) { setError(String(e.message ?? e)); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [ethYear, attempt]);
 
   // Read by the render effect without re-running it on every slide change.
   const slideIndexRef = useRef(0);
   slideIndexRef.current = slideIndex;
 
   useEffect(() => {
-    if (!selectedId) return;
-    let cancelled = false;
     const quiet = quietReload.current;
     quietReload.current = false;
+    if (!selectedId) {
+      // No Mahlet on this day, or its year is still loading.
+      if (MAHLET) { setRender(null); setLoading(!daysKnown); setError(null); }
+      return;
+    }
+    let cancelled = false;
     if (!quiet) setLoading(true);
     setError(null);
     const load = (limit?: number) => fetchRender(selectedId, gregDate, isMehella, country, readingsParam, line, limit, langsParam);
@@ -288,7 +328,8 @@ export const App: React.FC = () => {
         const cap = languageCapacity(payload);
         const linked = pendingLanguages.current?.map(n => payload.languages.find(l => langSlug(l.name) === n)?.slot).filter((s): s is LangSlot => !!s);
         pendingLanguages.current = undefined;
-        setActiveSlots(prev => { const kept = (linked?.length ? linked : langSourceRef.current === 'default' ? [] : prev).filter(s => avail.includes(s)).slice(0, cap); return kept.length ? kept : defaults.slice(0, cap); });
+        if (linked?.length) wantedLangs.current = linked;
+        setActiveSlots(prev => { const kept = (linked?.length ? linked : langSourceRef.current === 'default' ? [] : MAHLET ? wantedLangs.current : prev).filter(s => avail.includes(s)).slice(0, cap); return kept.length ? kept : defaults.slice(0, cap); });
         setLoading(false);
         if (payload.slides.length >= payload.totalSlides) return;
         // Wait until the first slide is painted (two frames, so React has committed and the browser
@@ -301,7 +342,7 @@ export const App: React.FC = () => {
       .catch(e => !cancelled && setError(String(e.message ?? e)))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [selectedId, gregDate, isMehella, country, readingsParam, line, langsParam, attempt]);
+  }, [selectedId, daysKnown, gregDate, isMehella, country, readingsParam, line, langsParam, attempt]);
 
   // A language picked after loading has no text in the payload yet: ask again with it included.
   useEffect(() => {
@@ -313,7 +354,8 @@ export const App: React.FC = () => {
   }, [render, activeSlots, langsParam]);
 
   const slideCount = render?.totalSlides ?? 0;
-  const slideColor = render ? Object.values(render.templates)[0]?.background.color : START_COLOR;
+  // A Mahlet opens on a heading, so its first template is not the main one.
+  const slideColor = render ? (MAHLET && render.templates[render.presentation.templateId] || Object.values(render.templates)[0])?.background.color : START_COLOR;
   // False for the moment between the first batch and the full deck arriving.
   const complete = !!render && render.slides.length >= render.totalSlides;
   const next = useCallback(() => setSlideIndex(i => Math.min(i + 1, Math.max(slideCount - 1, 0))), [slideCount]);
@@ -362,18 +404,20 @@ export const App: React.FC = () => {
       if (e.key === ' ' && error && !fullscreen) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); next(); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
-      else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
+      else if ((e.key === 'f' || e.key === 'F') && !emptyDay) { e.preventDefault(); toggleFullscreen(); }
       else if (e.key === 'Escape' && fullscreen) exitProjection();
-      else if (!KIDAN && (e.key === 'i' || e.key === 'I')) setInfoOpen(v => !v);
+      else if (KIDASE && (e.key === 'i' || e.key === 'I')) setInfoOpen(v => !v);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, helpOpen, configOpen, exportOpen, infoOpen, accountOpen, fullscreen, error, next, prev, toggleFullscreen, exitProjection]);
+  }, [screen, helpOpen, configOpen, exportOpen, infoOpen, accountOpen, fullscreen, error, emptyDay, next, prev, toggleFullscreen, exitProjection]);
 
   const capacity = render ? languageCapacity(render) : 0;
   const toggleLang = (slot: LangSlot) => {
     setLangSource('picked');
-    setActiveSlots(prev => (prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev));
+    const toggled = (prev: LangSlot[]) => (prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev);
+    wantedLangs.current = [...toggled(activeSlots), ...wantedLangs.current.filter(s => !render?.languages.some(l => l.slot === s))];
+    setActiveSlots(toggled);
   };
   const languagesFor = useCallback((slots: LangSlot[]) => {
     const shown = (render?.languages ?? []).filter(l => slots.includes(l.slot));
@@ -412,6 +456,7 @@ export const App: React.FC = () => {
     if (now.languages.join() !== old?.languages.join() && !(silent && LINK.languages)) {
       // An empty list goes back to the presentation's own selection.
       setLangSource(now.languages.length ? 'church' : 'default');
+      wantedLangs.current = now.languages;
       setActiveSlots(payload ? (now.languages.length ? now.languages : defaultSlots(payload)).slice(0, capacity) : now.languages);
       if (!payload) setLangsParam(now.languages.join(',') || 'default');
     }
@@ -488,9 +533,9 @@ export const App: React.FC = () => {
   }, [churchToken]);
 
   useEffect(() => {
-    const own: Prefs = KIDAN ? { kidanColor: slideColor } : { mehella: isMehella, kidaseColor: slideColor };
-    if (langSource === 'picked') own[KIDAN ? 'kidanLangs' : 'kidaseLangs'] = activeSlots;
-    // Read again, since the other service may be open in another tab.
+    const own: Prefs = { [`${SERVICE}Color`]: slideColor, ...(KIDASE && { mehella: isMehella }) };
+    if (langSource === 'picked') own[`${SERVICE}Langs`] = MAHLET ? wantedLangs.current : activeSlots;
+    // Read again, since another service may be open in another tab.
     const prefs: Prefs = { ...readJson<Prefs>(localStorage, 'kidase_prefs'), ui: uiLang, theme, country, ...own };
     try { localStorage.setItem('kidase_prefs', JSON.stringify(prefs)); } catch { /* ignore */ }
   }, [uiLang, theme, country, isMehella, activeSlots, langSource, slideColor]);
@@ -552,19 +597,31 @@ export const App: React.FC = () => {
     const [y, m, d] = g.split('-').map(Number);
     return toEC(y, m, d);
   }, [render?.context.gregorian]);
+  /** Three service names leave little room for the date on a phone. */
+  const tight = isMobile && published.length > 2;
+  /** The choices on this date: gitsawe lines, or the Mahlets of the day. */
+  const options = MAHLET ? (decks.length > 1 ? decks.map(d => ({ lineId: d.presentationId, name: d.name })) : undefined) : render?.lines;
+  const optionIndex = MAHLET ? decks.findIndex(d => d.presentationId === selectedId) : render?.lineChoice ?? 0;
+  const chooseOption = (i: number) => {
+    if (MAHLET) { openDeck(decks[i].presentationId); return; }
+    setLine(i > 0 ? render?.lines?.[i]?.lineId ?? '' : ''); setReadingChoice({});
+  };
   /** Liturgy name (desktop) and date, shown as plain text. */
   const contextText = render && ec && (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: 0, lineHeight: 1.3, flexShrink: isMobile ? 0 : 1 }}>
       {!isMobile && <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{render.presentation.name}{render.presentation.secondaryName && ` + ${render.presentation.secondaryName}`}</span>}
-      <span style={{ fontSize: 11, color: 'var(--text2)', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
-        {/* Other gitsawe lines match this date: say so here, since the choice lives in settings. */}
-        {render.lines && render.lines.length > 1 && (
+      <span style={{ fontSize: 11, color: 'var(--text2)', whiteSpace: 'nowrap', display: 'flex', ...(tight ? { flexDirection: 'column-reverse', alignItems: 'flex-end', gap: 2 } : { alignItems: 'center', gap: 6 }) }}>
+        {/* Shows that this date has a choice, which you make in settings. */}
+        {options && options.length > 1 && (
           <button onClick={() => setConfigOpen(true)} title={t.lineTitle} style={{ padding: '1px 7px', borderRadius: 999, border: '1px solid var(--accent)', background: 'transparent', color: 'var(--accent)', fontSize: 10.5, fontWeight: 600, lineHeight: 1.4, cursor: 'pointer' }}>
-            {t.lineShort} {(render.lineChoice ?? 0) + 1}/{render.lines.length}
+            {t.lineShort} {optionIndex + 1}/{options.length}
           </button>
         )}
-        <span style={uiLang === 'en' ? undefined : { fontFamily: ETHIOPIC }}>{ethDateText(uiLang, ec)}</span>{/* No room for it next to the option badge on a phone. */}
-        {!(isMobile && render.lines && render.lines.length > 1) && <span style={{ color: 'var(--muted)' }}> · {render.context.gregorian}</span>}</span>
+        {/* Under the date when it is tight. On a phone there is no room for it next to a choice. */}
+        {tight && !(options && options.length > 1) && <span style={{ color: 'var(--muted)' }}>{render.context.gregorian}</span>}
+        <span style={uiLang === 'en' ? undefined : { fontFamily: ETHIOPIC }}>{ethDateText(uiLang, ec)}</span>
+        {!tight && !(isMobile && options && options.length > 1) && <span style={{ color: 'var(--muted)' }}> · {render.context.gregorian}</span>}
+      </span>
     </div>
   );
 
@@ -574,13 +631,18 @@ export const App: React.FC = () => {
     const r = e.currentTarget.getBoundingClientRect();
     setSlideIndex(Math.round(((e.clientX - r.left) / r.width) * (slideCount - 1)));
   };
-  /** Progress through the liturgy along the bar's top edge; reading marks jump to that reading. */
+  /** Places to jump to: the readings of a Kidase, the parts of a Mahlet. */
+  const marks = [
+    ...(render?.readings ?? []).filter(r => r.slideIndex !== undefined).map(r => ({ key: r.key, at: r.slideIndex!, title: readingLabel(r, uiLang) })),
+    ...(render?.sections ?? []).map(s => ({ key: s.id, at: s.startIndex, title: s.name })),
+  ];
+  /** Progress through the liturgy along the bar's top edge; a mark jumps to its place. */
   const timeline = slideCount > 1 && (
     <div onClick={seek} style={{ position: 'absolute', left: 0, right: 0, top: -5, height: 12, cursor: 'pointer', zIndex: 1 }}>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 5, height: 2, background: 'var(--border2)' }} />
       <div style={{ position: 'absolute', left: 0, top: 5, height: 2, width: `${pctDone}%`, background: 'var(--accent)', transition: 'width .15s' }} />
-      {render?.readings.filter(r => r.slideIndex !== undefined).map(r => (
-        <button key={r.key} title={readingLabel(r, uiLang)} onClick={e => { e.stopPropagation(); setSlideIndex(r.slideIndex!); }} style={{ position: 'absolute', left: `${(r.slideIndex! / (slideCount - 1)) * 100}%`, top: -6, width: 24, height: 24, marginLeft: -12, padding: 0, border: 'none', borderRadius: '50%', background: `radial-gradient(circle, ${r.slideIndex! <= slideIndex ? 'var(--accent)' : 'var(--text2)'} 3px, var(--surface) 3px 5px, transparent 5px)`, cursor: 'pointer' }} />
+      {marks.map(m => (
+        <button key={m.key} title={m.title} aria-label={m.title} onClick={e => { e.stopPropagation(); setSlideIndex(m.at); }} style={{ position: 'absolute', left: `${(m.at / (slideCount - 1)) * 100}%`, top: -6, width: 24, height: 24, marginLeft: -12, padding: 0, border: 'none', borderRadius: '50%', background: `radial-gradient(circle, ${m.at <= slideIndex ? 'var(--accent)' : 'var(--text2)'} 3px, var(--surface) 3px 5px, transparent 5px)`, cursor: 'pointer' }} />
       ))}
       {secondaryStart > 0 && (
         <button title={render!.presentation.secondaryName} onClick={e => { e.stopPropagation(); setSlideIndex(secondaryStart); }} style={{ position: 'absolute', left: `${(secondaryStart / (slideCount - 1)) * 100}%`, top: -6, width: 24, height: 24, marginLeft: -12, padding: 0, border: 'none', background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
@@ -597,7 +659,7 @@ export const App: React.FC = () => {
   );
 
   const projectBtn = (
-    <button className="accent-btn" onClick={toggleFullscreen} title={`${t.project} (F)`} aria-label={t.project} style={{ height: isMobile ? 40 : 36, padding: isNarrow ? '0 12px' : '0 14px', display: 'flex', alignItems: 'center', gap: 7, borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, flexShrink: 0 }}>
+    <button className="accent-btn" onClick={toggleFullscreen} disabled={emptyDay} title={`${t.project} (F)`} aria-label={t.project} style={{ opacity: emptyDay ? 0.4 : 1, height: isMobile ? 40 : 36, padding: isNarrow ? '0 12px' : '0 14px', display: 'flex', alignItems: 'center', gap: 7, borderRadius: 8, background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, flexShrink: 0 }}>
       <I.Project /> {!isNarrow && t.project}
     </button>
   );
@@ -651,8 +713,8 @@ export const App: React.FC = () => {
     </div>
   );
   const moreItems: MenuItem[] = [
-    ...(KIDAN ? [] : [{ label: t.context, icon: <I.Info />, run: () => setInfoOpen(true) }]),
-    { label: t.exportTip, icon: <I.Download />, run: () => setExportOpen(true) },
+    ...(!KIDASE ? [] : [{ label: t.context, icon: <I.Info />, run: () => setInfoOpen(true) }]),
+    ...(emptyDay ? [] : [{ label: t.exportTip, icon: <I.Download />, run: () => setExportOpen(true) }]),
     manualItem,
     themeItem,
     ...adminItems,
@@ -679,18 +741,18 @@ export const App: React.FC = () => {
         {/* toolbar */}
         <div style={{ minHeight: 56, display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 10, padding: '6px 12px 6px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface)', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0 }}>
-            {!(isMobile && bothServices) && <img src={isDark ? '/mark-dark.svg' : '/mark-light.svg'} alt="" width={34} height={34} />}
-            {bothServices ? (
+            {!(isMobile && published.length > 1) && <img src={isDark ? '/mark-dark.svg' : '/mark-light.svg'} alt="" width={34} height={34} />}
+            {published.length > 1 ? (
               <nav aria-label={t.service} style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}>
-                {SERVICES.map(s => {
-                  const on = s.kidan === KIDAN;
-                  return <a key={s.href} href={s.href} title={s.latin} aria-current={on ? 'page' : undefined} className={on ? undefined : 'row-hover'} style={{ height: isMobile ? 36 : 30, padding: isMobile ? '0 7px' : '0 13px', display: 'flex', alignItems: 'center', borderRadius: 7, fontFamily: ETHIOPIC, fontWeight: 700, fontSize: isMobile ? 15 : 16, lineHeight: 1, textDecoration: 'none', whiteSpace: 'nowrap', background: on ? 'var(--accent)' : undefined, color: on ? 'var(--on-accent)' : 'var(--text2)' }}>{s.amh}</a>;
+                {SERVICES.filter(s => published.includes(s.key)).map(s => {
+                  const on = s.key === SERVICE;
+                  return <a key={s.href} href={s.href} title={s.latin} aria-current={on ? 'page' : undefined} className={on ? undefined : 'row-hover'} style={{ height: isMobile ? 36 : 30, padding: tight ? '0 clamp(4px, 7.5vw - 20px, 7px)' : isMobile ? '0 7px' : '0 13px', display: 'flex', alignItems: 'center', borderRadius: 7, fontFamily: ETHIOPIC, fontWeight: 700, fontSize: tight ? 'clamp(13px, 4.2vw, 15px)' : isMobile ? 15 : 16, lineHeight: 1, textDecoration: 'none', whiteSpace: 'nowrap', background: on ? 'var(--accent)' : undefined, color: on ? 'var(--on-accent)' : 'var(--text2)' }}>{s.amh}</a>;
                 })}
               </nav>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span style={{ fontFamily: ETHIOPIC, fontWeight: 700, fontSize: 19, lineHeight: 1, color: 'var(--text)' }}>{SERVICES[+KIDAN].amh}</span>
-                {!isMobile && <span style={{ fontSize: 9.5, fontWeight: 600, letterSpacing: '0.32em', color: 'var(--text)', opacity: 0.8, whiteSpace: 'nowrap' }}>{SERVICES[+KIDAN].latin}</span>}
+                <span style={{ fontFamily: ETHIOPIC, fontWeight: 700, fontSize: 19, lineHeight: 1, color: 'var(--text)' }}>{OWN.amh}</span>
+                {!isMobile && <span style={{ fontSize: 9.5, fontWeight: 600, letterSpacing: '0.32em', color: 'var(--text)', opacity: 0.8, whiteSpace: 'nowrap' }}>{OWN.latin}</span>}
               </div>
             )}
           </div>
@@ -700,8 +762,8 @@ export const App: React.FC = () => {
           {!isMobile && (
             <>
               <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 2px' }} />
-              {!KIDAN && <button className="ic" onClick={() => setInfoOpen(true)} title={`${t.context} (I)`} style={iconBtn}><I.Info /></button>}
-              <button className="ic" onClick={() => setExportOpen(true)} title={t.exportTip} style={iconBtn}><I.Download /></button>
+              {KIDASE && <button className="ic" onClick={() => setInfoOpen(true)} title={`${t.context} (I)`} style={iconBtn}><I.Info /></button>}
+              <button className="ic" onClick={() => setExportOpen(true)} disabled={emptyDay} title={t.exportTip} style={{ ...iconBtn, opacity: emptyDay ? 0.4 : 1 }}><I.Download /></button>
               <button className="ic" onClick={() => setConfigOpen(true)} title={t.settingsTip} style={iconBtn}><I.Gear /></button>
               {accountBtn}
               <div style={{ position: 'relative' }}>
@@ -741,6 +803,9 @@ export const App: React.FC = () => {
                 {/* liturgy timeline, right under the slide */}
                 <div style={{ position: 'relative', top: 16, height: 10 }}>{timeline}</div>
               </div>
+            )}
+            {!loading && !error && emptyDay && (
+              <NoMahlet t={t} uiLang={uiLang} upcoming={mahletDays.days.filter(d => d.date > gregDate)} onPick={d => { changeDate(d.date); setPickedId(d.presentationId); }} onCalendar={() => setConfigOpen(true)} />
             )}
             {!loading && !error && render && render.slides.length === 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 380 }}>
@@ -784,22 +849,21 @@ export const App: React.FC = () => {
         {configOpen && (
           <ConfigDrawer
             isDark={isDark} t={t} onClose={() => setConfigOpen(false)}
-            gregDate={gregDate} onGreg={d => { setGregDate(d); setReadingChoice({}); setLine(''); }}
+            gregDate={gregDate} onGreg={changeDate} markedDates={markedDates}
             languages={render?.languages ?? []} activeSlots={activeSlots} toggleLang={toggleLang} capacity={capacity}
-            isMehella={isMehella} toggleMehella={KIDAN ? undefined : () => setIsMehella(v => !v)}
+            isMehella={isMehella} toggleMehella={KIDASE ? () => setIsMehella(v => !v) : undefined}
             readings={render?.readings ?? []}
             chooseReading={(key, i) => setReadingChoice(c => ({ ...c, [key]: i }))}
-            lines={render?.lines} lineChoice={render?.lineChoice}
-            chooseLine={i => { setLine(i > 0 ? render?.lines?.[i]?.lineId ?? '' : ''); setReadingChoice({}); }}
+            lines={options} lineChoice={optionIndex} chooseLine={chooseOption}
             uiLang={uiLang} setUiLang={setUiLang}
             country={country} setCountry={setCountry}
             shareUrl={shareUrl}
-            sections={[]}
+            sections={(render?.sections ?? []).map(s => ({ name: s.name, range: s.endIndex > s.startIndex ? `${s.startIndex + 1}-${s.endIndex + 1}` : `${s.startIndex + 1}`, active: slideIndex >= s.startIndex && slideIndex <= s.endIndex, jump: () => { setSlideIndex(s.startIndex); setConfigOpen(false); } }))}
           />
         )}
         {infoOpen && <InfoPanel t={t} uiLang={uiLang} onClose={() => setInfoOpen(false)} render={render} onJump={i => { setSlideIndex(i); setInfoOpen(false); }} />}
         {exportOpen && render && complete && <ExportDialog t={t} onClose={() => setExportOpen(false)} payload={render} uiLang={uiLang} isDark={isDark} activeSlots={activeSlots} capacity={capacity} languagesFor={languagesFor} loadSlides={loadSlides} />}
-        {helpOpen && <HelpOverlay t={t} onClose={() => setHelpOpen(false)} showInfoKey={!KIDAN} />}
+        {helpOpen && <HelpOverlay t={t} onClose={() => setHelpOpen(false)} showInfoKey={KIDASE} />}
       </Suspense>
 
       {/* fullscreen projection */}
@@ -843,6 +907,29 @@ export const App: React.FC = () => {
             updateToken(null); setSessionEnded(true); setScreen('signin');
           }} /></Suspense>
       )}
+    </div>
+  );
+};
+
+/** A day without a Mahlet: the next one, and a few after it. */
+const NoMahlet: React.FC<{ t: Strings; uiLang: UiLang; upcoming: MahletDay[]; onPick: (d: MahletDay) => void; onCalendar: () => void }> = ({ t, uiLang, upcoming, onPick, onCalendar }) => {
+  const dateText = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return uiLang === 'en' ? new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : ethDateText(uiLang, toEC(y, m, d));
+  };
+  const row = (d: MahletDay, next = false) => (
+    <button key={d.date + d.presentationId} className={next ? 'accent-btn' : 'outline-btn'} onClick={() => onPick(d)} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '2px 14px', width: '100%', flexShrink: 0, padding: next ? '14px 16px' : '10px 14px', borderRadius: 10, border: next ? 'none' : '1px solid var(--border2)', background: next ? 'var(--accent)' : 'transparent', color: next ? 'var(--on-accent)' : 'var(--text)', textAlign: 'left', cursor: 'pointer' }}>
+      <span style={{ fontFamily: ETHIOPIC, fontSize: next ? 16 : 14, fontWeight: 600 }}>{d.name}</span>
+      <span style={{ fontSize: 12.5, fontFamily: uiLang === 'en' ? undefined : ETHIOPIC }}>{dateText(d.date)}</span>
+    </button>
+  );
+  const label: React.CSSProperties = { fontSize: 13, fontWeight: 500, color: 'var(--text2)', margin: '10px 0 0' };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%', maxWidth: 460, maxHeight: '100%', overflowY: 'auto' }}>
+      <h3 style={{ fontSize: 19, fontWeight: 600, margin: 0, color: 'var(--text)' }}>{t.noSlidesTitle}</h3>
+      {upcoming.length > 0 && <><p style={label}>{t.nextMahlet}</p>{row(upcoming[0], true)}</>}
+      {upcoming.length > 1 && <><p style={label}>{t.laterMahlets}</p>{upcoming.slice(1, 6).map(d => row(d))}</>}
+      <button className="outline-btn" onClick={onCalendar} style={{ alignSelf: 'flex-start', flexShrink: 0, height: 38, marginTop: 10, padding: '0 18px', borderRadius: 8, border: '1px solid var(--border2)', background: 'transparent', color: 'var(--text)', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>{t.changeDate}</button>
     </div>
   );
 };

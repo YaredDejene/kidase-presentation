@@ -2,12 +2,12 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { DayPicker } from 'react-day-picker';
 import './datepicker.css';
 
-interface Props { value: string; onChange: (v: string) => void; todayLabel: string; }
+interface Props { value: string; onChange: (v: string) => void; todayLabel: string; marked?: string[]; }
 
 const parse = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export const GregorianDatePicker: React.FC<Props> = ({ value, onChange, todayLabel }) => {
+export const GregorianDatePicker: React.FC<Props> = ({ value, onChange, todayLabel, marked }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const selected = parse(value);
@@ -33,6 +33,7 @@ export const GregorianDatePicker: React.FC<Props> = ({ value, onChange, todayLab
         <div className="dp-dropdown dp-dropdown--gregorian">
           <DayPicker
             mode="single" selected={selected} onSelect={handleSelect} defaultMonth={selected}
+            modifiers={{ marked: d => !!marked?.includes(iso(d)) }} modifiersClassNames={{ marked: 'dp-day--marked' }}
             classNames={{
               root: 'dp-rdp', months: 'dp-rdp-months', month: 'dp-rdp-month', month_caption: 'dp-rdp-caption',
               caption_label: 'dp-rdp-caption-label', nav: 'dp-rdp-nav', button_previous: 'dp-rdp-nav-btn dp-rdp-nav-prev',

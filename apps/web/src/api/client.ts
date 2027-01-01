@@ -1,4 +1,4 @@
-import { TITLE_SLIDE_ID, type RenderResult, type LangSlot, type Country, type TitleSlideInfo } from '@kidase/shared';
+import { TITLE_SLIDE_ID, serviceOf, type RenderResult, type LangSlot, type Country, type MahletDay, type TitleSlideInfo } from '@kidase/shared';
 
 export interface PresentationSummary {
   id: string;
@@ -19,10 +19,10 @@ export type RenderPayload = Omit<RenderResult, 'slides'> & {
   includedSlots: LangSlot[];
 };
 
-/** Puts the generated title slide first; reading jumps move with the slides. */
+/** Puts the generated title slide first; reading jumps move with the slides. A Mahlet brings a cover of its own. */
 function withTitleSlide(payload: RenderPayload): RenderPayload {
   const first = payload.slides[0];
-  if (!first || !payload.titleSlide) return payload;
+  if (!first || !payload.titleSlide || serviceOf(payload.presentation.type) === 'mahlet') return payload;
   const readings = payload.readings.map(r => (r.slideIndex === undefined ? r : { ...r, slideIndex: r.slideIndex + 1 }));
   const titleInfo = {
     ...payload.titleSlide,
@@ -54,6 +54,13 @@ export async function fetchPresentations(): Promise<PresentationSummary[]> {
   const res = await (early ?? fetch(`${BASE}/api/v1/presentations`, { cache: 'no-cache' }));
   if (!res.ok) throw new Error(`Failed to load presentations (${res.status})`);
   return res.json();
+}
+
+/** The days of an Ethiopian year that have a Mahlet, in date order. */
+export async function fetchMahletDays(ethYear: number): Promise<MahletDay[]> {
+  const res = await fetch(`${BASE}/api/v1/mahlet?year=${ethYear}`, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`Failed to load the Mahlet days (${res.status})`);
+  return (await res.json()).days;
 }
 
 export async function fetchRender(

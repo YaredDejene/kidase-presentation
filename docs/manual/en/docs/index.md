@@ -22,6 +22,14 @@ You need a web browser and nothing else. There is nothing to install, and an acc
 
     [Set up the screen](church-setup.md)
 
+-   **Kidan and Mahlet**
+
+    ---
+
+    Project the Kidan of the day, or the Mahlet of a feast.
+
+    [Kidan and Mahlet](kidan-mahlet.md)
+
 -   **On your phone or computer**
 
     ---

@@ -122,25 +122,7 @@ export class PresentationService {
     }));
     const variables = await this.repos.variable.createMany(variablesWithId);
 
-    // Create display rules linked to slides
-    if (result.displayRules.length > 0) {
-      for (const displayRule of result.displayRules) {
-        const slide = slides[displayRule.slideIndex];
-        if (!slide) continue;
-
-        const ruleDef = createRuleDefinition(
-          displayRule.name,
-          'slide',
-          displayRule.ruleJson,
-          {
-            presentationId: presentation.id,
-            slideId: slide.id,
-            isEnabled: true,
-          }
-        );
-        await this.repos.rule.create(ruleDef);
-      }
-    }
+    await this.saveRules(presentation.id, slides, result);
 
     // Get template
     const template = await this.repos.template.getById(presentation.templateId);
@@ -149,6 +131,15 @@ export class PresentationService {
     }
 
     return { presentation, slides, template, variables };
+  }
+
+  /** Stores the display rules of the slides, and the rule for the days the presentation is for. */
+  private async saveRules(presentationId: string, slides: Slide[], { displayRules, selectionRule }: ImportResult): Promise<void> {
+    for (const { slideIndex, name, ruleJson } of displayRules) {
+      const slide = slides[slideIndex];
+      if (slide) await this.repos.rule.create(createRuleDefinition(name, 'slide', ruleJson, { presentationId, slideId: slide.id }));
+    }
+    if (selectionRule) await this.repos.rule.create(createRuleDefinition(selectionRule.name, 'presentation', selectionRule.ruleJson, { presentationId }));
   }
 
   /**
@@ -210,16 +201,7 @@ export class PresentationService {
     }));
     const variables = await this.repos.variable.createMany(variablesWithId);
 
-    // Create display rules
-    for (const displayRule of importResult.displayRules) {
-      const slide = slides[displayRule.slideIndex];
-      if (!slide) continue;
-      const ruleDef = createRuleDefinition(
-        displayRule.name, 'slide', displayRule.ruleJson,
-        { presentationId: existingId, slideId: slide.id, isEnabled: true }
-      );
-      await this.repos.rule.create(ruleDef);
-    }
+    await this.saveRules(existingId, slides, importResult);
 
     const template = await this.repos.template.getById(updated.templateId);
     if (!template) throw new Error(`Template ${updated.templateId} not found`);

@@ -1,11 +1,12 @@
 import type { WorkBook, WorkSheet } from 'xlsx';
-import { Presentation, LanguageMap, LANG_SLOTS, langField, isStandaloneService, type LangSlot, type LangText } from '../domain/entities/Presentation';
+import { Presentation, LanguageMap, LANG_SLOTS, langField, isStandaloneService, serviceOf, type LangSlot, type LangText } from '../domain/entities/Presentation';
 import { Slide, SlideBlock, SlideTitle, SlideFooter } from '../domain/entities/Slide';
 import { Variable } from '../domain/entities/Variable';
 import { Gitsawe } from '../domain/entities/Gitsawe';
 import { Verse } from '../domain/entities/Verse';
 import { placeholderService } from './PlaceholderService';
 import { Repositories } from '../domain/interfaces/Repositories';
+import { ruleEngine, type RuleEntry } from '../engine';
 
 interface ImportMetadata {
   presentationName: string;
@@ -13,6 +14,8 @@ interface ImportMetadata {
   templateName?: string;
   isPrimary: boolean;
   languageMap?: LanguageMap;
+  /** When clause (JSON) for the days a Mahlet is sung. */
+  selectionRule?: string;
 }
 
 /** Sheet rows: language columns are named per slot, e.g. Title_Lang1, FooterText_Lang3. */
@@ -93,6 +96,8 @@ export interface ImportResult {
   slides: Omit<Slide, 'id'>[];
   variables: Omit<Variable, 'id'>[];
   displayRules: ImportedDisplayRule[];
+  /** The days the presentation is for; a Mahlet always has one. */
+  selectionRule?: { ruleJson: string; name: string };
   warnings: string[];
 }
 
@@ -249,7 +254,18 @@ export class ExcelImportService {
     const displayRules = this.parseDisplayRules(rows, warnings);
 
     onProgress?.(totalSteps, totalSteps); // All done
-    return { presentation, slides, variables, displayRules, warnings };
+    return { presentation, slides, variables, displayRules, selectionRule: this.parseSelectionRule(metadata), warnings };
+  }
+
+  /** Stops the import when a Mahlet has no usable day, since it would never show up on the website. */
+  private parseSelectionRule({ presentationName, presentationType, selectionRule }: ImportMetadata): ImportResult['selectionRule'] {
+    if (serviceOf(presentationType) !== 'mahlet') return undefined;
+    if (!selectionRule) throw new Error('A Mahlet needs a SelectionRule in the Metadata sheet, for the day it is sung');
+    let when: unknown;
+    try { when = JSON.parse(selectionRule); } catch { /* reported below */ }
+    const rule = { id: `selection-rule-${presentationName}`, when, then: { selected: true }, otherwise: { selected: false } } as RuleEntry;
+    if (!when || !ruleEngine.validate(rule).valid) throw new Error(`The SelectionRule in the Metadata sheet is not a valid rule: ${selectionRule}`);
+    return { ruleJson: JSON.stringify(rule), name: `SelectionRule: ${presentationName}` };
   }
 
   private parseMetadata(sheet: WorkSheet): ImportMetadata {
@@ -288,6 +304,7 @@ export class ExcelImportService {
       presentationType: metadata['PresentationType'] || metadata['Type'] || 'Custom',
       templateName: metadata['TemplateName'] || metadata['Template'],
       isPrimary,
+      selectionRule: metadata['SelectionRule'],
       languageMap: Object.fromEntries(
         LANG_SLOTS
           .map((slot: LangSlot) => [slot, metadata[`${slot}Name`] || metadata[slot] || metadata[slot.replace('Lang', 'Language')]])

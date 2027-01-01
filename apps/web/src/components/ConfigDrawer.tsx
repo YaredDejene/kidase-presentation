@@ -18,6 +18,8 @@ interface Props {
   onClose: () => void;
   gregDate: string;
   onGreg: (v: string) => void;
+  /** Days to mark in the calendar. */
+  markedDates?: string[];
   languages: OrderedLanguage[];
   activeSlots: LangSlot[];
   toggleLang: (slot: LangSlot) => void;
@@ -27,10 +29,9 @@ interface Props {
   /** Left out for a service without Mehella. */
   toggleMehella?: () => void;
   readings: RenderPayload['readings'];
-  /** Gitsawe lines matching the date, when more than one does. */
+  /** The choices on this date: gitsawe lines, or the Mahlets of the day. */
   lines?: RenderPayload['lines'];
   lineChoice?: number;
-  /** Picks another matching gitsawe line; its reading choices start over. */
   chooseLine: (index: number) => void;
   /** Picks one of a reading's alternatives; the slides reload. */
   chooseReading: (key: string, index: number) => void;
@@ -62,7 +63,37 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
         </div>
 
         <div style={{ padding: '4px 24px 22px', display: 'flex', flexDirection: 'column', gap: 22, overflowY: 'auto' }}>
-          {/* sections (shown when the API provides them) */}
+          {/* Each name in its own language, so no heading is needed to find it. */}
+          <div role="group" aria-label={p.t.uiLang} style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}>
+            {UI_LANGS.map(u => {
+              const on = u.key === p.uiLang;
+              return <button key={u.key} lang={u.key} aria-pressed={on} onClick={() => p.setUiLang(u.key)} style={{ flex: 1, height: 36, borderRadius: 7, border: 'none', background: on ? 'var(--elevated)' : 'transparent', color: on ? 'var(--text)' : 'var(--text2)', fontSize: 13.5, fontWeight: on ? 600 : 500, cursor: 'pointer' }}>{u.label}</button>;
+            })}
+          </div>
+
+          {p.languages.length > 0 && <div>
+            <h3 style={h3}>{p.t.slideLangs}</h3>
+            <p style={sub}>{p.t.langSub(p.capacity)}</p>
+            <LanguagePicker uiLang={p.uiLang} languages={p.languages} activeSlots={p.activeSlots} toggle={p.toggleLang} capacity={p.capacity} selectStyle={sel} />
+          </div>}
+
+          {/* What is prayed */}
+          <div>
+            <h3 style={{ ...h3, marginBottom: 10 }}>{p.t.serviceDate}</h3>
+            <DatePicker value={p.gregDate} onChange={p.onGreg} uiLang={p.uiLang} marked={p.markedDates} />
+          </div>
+
+          {p.lines && p.lines.length > 1 && (
+            <div>
+              <h3 style={h3}>{p.t.lineTitle}</h3>
+              <p style={sub}>{p.t.lineSub}</p>
+              <select value={p.lineChoice ?? 0} onChange={e => p.chooseLine(Number(e.target.value))} style={{ ...sel, width: '100%' }}>
+                {p.lines.map((l, i) => <option key={i} value={i}>{[l.name, l.additionalInfo, l.kidaseType].filter(Boolean).join(' · ') || l.lineId}</option>)}
+              </select>
+            </div>
+          )}
+
+          {/* parts to jump to, when the service has them */}
           {p.sections.length > 0 && (
             <section style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
               <h2 style={eyebrow}>{p.t.sections}</h2>
@@ -74,36 +105,6 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
                 ))}
               </div>
             </section>
-          )}
-
-          {/* Each name in its own language, so no heading is needed to find it. */}
-          <div role="group" aria-label={p.t.uiLang} style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}>
-            {UI_LANGS.map(u => {
-              const on = u.key === p.uiLang;
-              return <button key={u.key} lang={u.key} aria-pressed={on} onClick={() => p.setUiLang(u.key)} style={{ flex: 1, height: 36, borderRadius: 7, border: 'none', background: on ? 'var(--elevated)' : 'transparent', color: on ? 'var(--text)' : 'var(--text2)', fontSize: 13.5, fontWeight: on ? 600 : 500, cursor: 'pointer' }}>{u.label}</button>;
-            })}
-          </div>
-
-          <div>
-            <h3 style={h3}>{p.t.slideLangs}</h3>
-            <p style={sub}>{p.t.langSub(p.capacity)}</p>
-            <LanguagePicker uiLang={p.uiLang} languages={p.languages} activeSlots={p.activeSlots} toggle={p.toggleLang} capacity={p.capacity} selectStyle={sel} />
-          </div>
-
-          {/* What is prayed */}
-          <div>
-            <h3 style={{ ...h3, marginBottom: 10 }}>{p.t.serviceDate}</h3>
-            <DatePicker value={p.gregDate} onChange={p.onGreg} uiLang={p.uiLang} />
-          </div>
-
-          {p.lines && p.lines.length > 1 && (
-            <div>
-              <h3 style={h3}>{p.t.lineTitle}</h3>
-              <p style={sub}>{p.t.lineSub}</p>
-              <select value={p.lineChoice ?? 0} onChange={e => p.chooseLine(Number(e.target.value))} style={{ ...sel, width: '100%' }}>
-                {p.lines.map((l, i) => <option key={i} value={i}>{[l.name, l.additionalInfo, l.kidaseType].filter(Boolean).join(' · ') || l.lineId}</option>)}
-              </select>
-            </div>
           )}
 
           {p.readings.some(r => r.options) && (

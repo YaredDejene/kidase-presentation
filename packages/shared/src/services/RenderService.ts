@@ -7,6 +7,8 @@ import {
   PresentationLanguage,
   getAllLanguages,
   LANG_SLOTS,
+  MAHLET_HEADING_TEMPLATE,
+  serviceOf,
 } from '../domain/entities/Presentation';
 import { RuleDefinition } from '../domain/entities/RuleDefinition';
 import { getMergedEnabledSlides, dynamicSegmentId } from '../domain/slideFiltering';
@@ -76,7 +78,7 @@ export interface RenderedContext {
 }
 
 export interface RenderResult {
-  presentation: { id: string; name: string; amh?: string; type: string; secondaryName?: string };
+  presentation: { id: string; name: string; amh?: string; type: string; templateId: string; secondaryName?: string };
   context: RenderedContext;
   /** Raw engine meta the slides and rules were evaluated against. */
   meta: Record<string, unknown>;
@@ -111,6 +113,17 @@ export interface RenderArgs {
   keepNames?: boolean;
   /** Leaves the country and priest placeholders in the text as well. */
   keepExtras?: boolean;
+}
+
+/** The parts of a Mahlet, each starting at a heading slide. The first slide is the cover of the whole deck. */
+function mahletSections(slides: ResolvedSlide[], headingTemplateId: string | undefined): ResolvedSection[] {
+  const starts = slides.filter(s => s.order > 0 && s.templateId === headingTemplateId && s.block.Lang1);
+  return starts.map((s, i) => ({
+    id: s.id,
+    name: s.block.Lang1!.split('\n')[0].trim(),
+    startIndex: s.order,
+    endIndex: (starts[i + 1]?.order ?? slides.length) - 1,
+  }));
 }
 
 interface LoadedSet {
@@ -266,6 +279,7 @@ export class RenderService {
         id: primary.presentation.id,
         name: primary.presentation.name,
         type: primary.presentation.type,
+        templateId: primary.presentation.templateId,
         secondaryName: secondary?.presentation.name,
       },
       context: this.buildRenderedContext(meta, isMehella, gitsaweMeta, overrideDate),
@@ -278,7 +292,9 @@ export class RenderService {
       languages: getAllLanguages(primary.presentation.languageSettings, primary.presentation.languageMap)
         .filter(lang => slotsWithText.has(lang.slot)),
       templates,
-      sections: [],
+      sections: serviceOf(primary.presentation.type) === 'mahlet'
+        ? mahletSections(slides, allTemplates.find(t => t.name === MAHLET_HEADING_TEMPLATE)?.id)
+        : [],
       slides,
       titleSlide: buildTitleSlideInfo(meta, primary.presentation.name),
     };

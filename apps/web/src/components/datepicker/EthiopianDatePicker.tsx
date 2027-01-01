@@ -3,14 +3,14 @@ import { MonthGrid, toEC } from 'kenat';
 import { ETH_MONTHS, TI_WEEKDAYS, ethDateText, type UiLang } from '../../i18n';
 import './datepicker.css';
 
-interface Props { value: string; onChange: (v: string) => void; todayLabel: string; uiLang: UiLang; }
+interface Props { value: string; onChange: (v: string) => void; todayLabel: string; uiLang: UiLang; marked?: string[]; }
 interface EthDay { ethiopian: { year: number; month: number; day: number }; gregorian: { year: number; month: number; day: number }; isToday: boolean; }
 
 const parse = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
 const fmtG = (g: { year: number; month: number; day: number }) => `${g.year}-${String(g.month).padStart(2, '0')}-${String(g.day).padStart(2, '0')}`;
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export const EthiopianDatePicker: React.FC<Props> = ({ value, onChange, todayLabel, uiLang }) => {
+export const EthiopianDatePicker: React.FC<Props> = ({ value, onChange, todayLabel, uiLang, marked }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const selected = parse(value);
@@ -58,7 +58,7 @@ export const EthiopianDatePicker: React.FC<Props> = ({ value, onChange, todayLab
             {grid.days.map((day: EthDay | null, i: number) => {
               if (!day) return <span key={i} className="dp-day dp-day--other" />;
               const sel = day.ethiopian.day === selectedEC.day && day.ethiopian.month === selectedEC.month && day.ethiopian.year === selectedEC.year;
-              return <button key={i} className={['dp-day', day.isToday ? 'dp-day--today' : '', sel ? 'dp-day--selected' : ''].join(' ')} onClick={() => selectDay(day)} type="button">{day.ethiopian.day}</button>;
+              return <button key={i} className={['dp-day', day.isToday ? 'dp-day--today' : '', sel ? 'dp-day--selected' : '', marked?.includes(fmtG(day.gregorian)) ? 'dp-day--marked' : ''].join(' ')} onClick={() => selectDay(day)} type="button">{day.ethiopian.day}</button>;
             })}
           </div>
           <div className="dp-footer"><button className="dp-today-btn" onClick={goToday} type="button">{todayLabel}</button></div>

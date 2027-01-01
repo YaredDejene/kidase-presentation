@@ -41,6 +41,10 @@
 .dp-day--selected:hover:not(:disabled) { background: var(--accent-hover); }
 .dp-day--selected.dp-day--today::after { background: #fff; }
 
+/* Marked days, such as those with a Mahlet. */
+.dp-days .dp-day--marked, .dp-rdp-day.dp-day--marked .dp-day { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--text); font-weight: 600; }
+.dp-days .dp-day--marked.dp-day--selected, .dp-rdp-day.dp-day--marked.dp-day--selected .dp-day { color: var(--on-accent); }
+
 .dp-footer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: center; }
 .dp-today-btn {
   padding: 6px 16px; border: 1px solid var(--border2); border-radius: 8px; background: transparent; color: var(--accent);

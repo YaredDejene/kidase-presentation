@@ -58,6 +58,16 @@
   font-weight: 500;
 }
 
+.manager-type-filter {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #1a1a1a;
+  color: #ddd;
+  font-size: 13px;
+}
+
 .manager-btn-import {
   background-color: #2a4a2a;
 }
