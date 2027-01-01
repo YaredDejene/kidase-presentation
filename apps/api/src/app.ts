@@ -9,13 +9,14 @@ import swagger from '@fastify/swagger';
 import scalarApiReference from '@scalar/fastify-api-reference';
 import { Db } from 'mongodb';
 import type { Repositories, Presentation, LangSlot } from '@kidase/shared';
-import { RenderService, ReadingsService, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country, type RenderResult } from '@kidase/shared';
+import { RenderService, ReadingsService, isStandaloneService, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country, type RenderResult } from '@kidase/shared';
 import { getContentVersion, bumpContentVersion } from './contentVersion';
 import { RenderCache } from './renderCache';
 import { cachedRepositories } from './cachedRepos';
 import { createBackup, BackupData } from './backup';
 import { importKidaseBackup } from './importer/kidaseImporter';
 import { registerChurchRoutes } from './church';
+import { applySiteSettings, getSiteSettings, saveSiteSettings, siteSettingsChangeSchema, type SiteSettingsChange } from './siteSettings';
 import type { SendEmail } from './email';
 
 export interface BuildAppOptions {
@@ -124,7 +125,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   app.get('/api/v1/health', { schema: { tags: ['public'], summary: 'Health check' } }, async () => ({ ok: true }));
 
-  // Picker catalog — every presentation in the store.
+  /** Primary first (then active), so the viewer's default matches desktop bootstrap. */
+  async function catalog(repos: Repositories): Promise<Presentation[]> {
+    const rank = (p: Presentation) => (p.isPrimary ? 2 : 0) + (p.isActive ? 1 : 0);
+    return [...await repos.presentation.getAll()].sort((a, b) => rank(b) - rank(a));
+  }
+
+  // Picker catalog: every presentation in the store, less a Kidan the admin has hidden.
   app.get('/api/v1/presentations', {
     schema: { tags: ['public'], summary: 'List the presentation catalog for the picker' },
   }, async (req, reply) => {
@@ -135,9 +142,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       cacheHeaders(reply, etag);
       return reply.code(304).send();
     }
-    // Primary first (then active), so the viewer's default matches desktop bootstrap.
-    const rank = (p: { isPrimary: boolean; isActive: boolean }) => (p.isPrimary ? 2 : 0) + (p.isActive ? 1 : 0);
-    const all = (await repos.presentation.getAll()).sort((a, b) => rank(b) - rank(a));
+    const { showKidan } = await getSiteSettings(opts.db);
+    const all = (await catalog(repos)).filter(p => showKidan || !isStandaloneService(p.type));
     const list = await Promise.all(all.map(async p => ({
       id: p.id,
       name: p.name,
@@ -246,6 +252,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         } catch {
           return reply.code(404).send({ error: 'Presentation not found' });
         }
+        result = applySiteSettings(result, await getSiteSettings(opts.db));
         full = JSON.stringify({ ...result, totalSlides: result.slides.length, dataVersion: String(cv) });
         cache.set(fullKey, { etag: `"${fullKey}"`, body: full });
       }
@@ -398,6 +405,39 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const counts = await importKidaseBackup(opts.db, req.body);
     const contentVersion = await bumpContentVersion(opts.db);
     return { counts, contentVersion };
+  });
+
+  /** What the settings page needs to show one service: its own colour and languages before any setting, and a slide to try them on. */
+  async function serviceSample(repos: Repositories, kidan: boolean) {
+    const p = (await catalog(repos)).find(x => isStandaloneService(x.type) === kidan);
+    if (!p) return null;
+    const { languages, templates, slides } = await renderService.render({ presentationId: p.id, country: 'et' });
+    const filled = (s: (typeof slides)[number]) => Object.values(s.block).filter(Boolean).length;
+    const slide = slides.slice(0, 40).reduce<(typeof slides)[number] | undefined>((best, s) => (!best || filled(s) > filled(best) ? s : best), undefined);
+    return {
+      languages,
+      capacity: Math.max(0, ...Object.values(templates).map(def => def.languages.length)),
+      template: slide ? templates[slide.templateId] : null,
+      block: slide?.block ?? null,
+    };
+  }
+
+  app.get('/api/v1/admin/site-settings', {
+    preHandler: requireAdmin,
+    schema: { tags: ['admin'], summary: 'Website settings, with a sample slide of each service', security: [{ bearerAuth: [] }] },
+  }, async () => {
+    const repos = repoCache.atVersion(await getContentVersion(opts.db));
+    const [settings, kidase, kidan] = await Promise.all([getSiteSettings(opts.db), serviceSample(repos, false), serviceSample(repos, true)]);
+    return { settings, samples: { kidase, kidan } };
+  });
+
+  app.patch<{ Body: SiteSettingsChange }>('/api/v1/admin/site-settings', {
+    preHandler: requireAdmin,
+    schema: { tags: ['admin'], summary: 'Change website settings; what is left out stays as it is', security: [{ bearerAuth: [] }], body: siteSettingsChangeSchema },
+  }, async req => {
+    await saveSiteSettings(opts.db, req.body);
+    await bumpContentVersion(opts.db);
+    return { settings: await getSiteSettings(opts.db) };
   });
 
   await app.register(async scope => registerChurchRoutes(scope, {
