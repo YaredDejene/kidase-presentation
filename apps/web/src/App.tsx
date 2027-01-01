@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import type { LangSlot, Country } from '@kidase/shared';
 import { isVerseSlide, fillChurchNames, DEFAULT_LANG_COLORS } from '@kidase/shared';
 import { fetchPresentations, fetchRender, RenderPayload } from './api/client';
-import { ChurchError, forgetSession, loadSession, ping, renewSession, storageCleared, storeSession, type ChurchSession } from './church/churchApi';
+import { ChurchError, STORE as CHURCH_STORE, finishSignOut, forgetSession, loadSession, ping, renewSession, storageCleared, storeSession, type ChurchSession } from './church/churchApi';
 import { WebSlideRenderer } from './components/WebSlideRenderer';
 import { Stage } from './components/Stage';
 import { InfoPanel, readingLabel } from './components/InfoPanel';
@@ -387,6 +387,17 @@ export const App: React.FC = () => {
   const latest = useRef({ updateChurch, endSession });
   latest.current = { updateChurch, endSession };
   useEffect(refreshChurch, []);
+  useEffect(() => {
+    finishSignOut();
+    // Signing out in one tab signs the others out too; a tab left signed in would bring the cookie back.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CHURCH_STORE && e.newValue === 'null') latest.current.updateChurch(null, true);
+      if (e.key === 'kidase_admin_token' && !e.newValue) { setAdminToken(null); setScreen(s => (s === 'admin' ? 'viewer' : s)); }
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('online', finishSignOut);
+    return () => { window.removeEventListener('storage', onStorage); window.removeEventListener('online', finishSignOut); };
+  }, []);
 
   // A reset link opened in a tab that already shows the app only changes the hash.
   useEffect(() => {
@@ -555,7 +566,7 @@ export const App: React.FC = () => {
     ? { name: church.church.profile.churchName, login: church.church.username ?? church.church.email ?? church.church.phone }
     : adminToken ? { name: t.admin, login: adminName(adminToken) } : null;
   const accountTip = account ? account.name : t.signIn;
-  const signOut = () => { void forgetSession(); updateChurch(null); updateToken(null); };
+  const signOut = () => { forgetSession(); updateChurch(null); updateToken(null); };
   const accountBtn = (
     <div style={{ position: 'relative' }}>
       <button className="ic" onClick={() => account ? setAccountOpen(v => !v) : setScreen('church')} title={accountTip} aria-label={accountTip} aria-expanded={account ? accountOpen : undefined} style={isMobile ? mobileBtn : iconBtn}>
@@ -744,7 +755,7 @@ export const App: React.FC = () => {
       )}
 
       {(screen === 'church' || screen === 'signin') && (
-        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} askSignIn={screen === 'signin'} onAdmin={tk => { updateToken(tk); setSessionEnded(false); setScreen('admin'); }} resetToken={resetToken} sessionEnded={sessionEnded} onSession={s => { if (!s) void forgetSession(); updateChurch(s); }} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
+        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} askSignIn={screen === 'signin'} onAdmin={tk => { updateToken(tk); setSessionEnded(false); setScreen('admin'); }} resetToken={resetToken} sessionEnded={sessionEnded} onSession={s => { if (!s) forgetSession(); updateChurch(s); }} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
       )}
       {screen === 'admin' && adminToken && (
         <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
