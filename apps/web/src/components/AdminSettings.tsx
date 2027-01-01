@@ -22,7 +22,7 @@ function changes<T extends object>(before: T, now: T): Partial<T> | undefined {
   return diff.length ? Object.fromEntries(diff) as Partial<T> : undefined;
 }
 
-export const AdminSlides: React.FC<Props> = ({ token, onSignOut, onSaved, onUnsaved, isDark }) => {
+export const AdminSettings: React.FC<Props> = ({ token, onSignOut, onSaved, onUnsaved, isDark }) => {
   const [page, setPage] = useState<SiteSettingsPage | null>(null);
   const [draft, setDraft] = useState<SiteSettings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,19 +58,21 @@ export const AdminSlides: React.FC<Props> = ({ token, onSignOut, onSaved, onUnsa
 
   return (
     <>
-      <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Slide settings</h1>
-      <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 560 }}>For kidase.org and its PDFs. The desktop app keeps its own colors and languages.</p>
+      <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 22px', color: 'var(--text)' }}>Settings</h1>
       {error && <div role="alert" style={{ marginBottom: 16, padding: '12px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: 'var(--text)', fontSize: 13 }}>{error}</div>}
       {!draft || !page ? (error ? <button className="outline-btn" onClick={load} style={btn}>Retry</button> : <p style={{ fontSize: 13.5, color: 'var(--muted)' }}>Loading…</p>) : (
         // Locked while saving, since the answer replaces the form.
         <fieldset disabled={busy} style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
-          <ServiceCard title="Kidase · ቅዳሴ" sample={page.samples.kidase} value={draft.kidase} onChange={kidase => change({ kidase })} isDark={isDark} />
-          <ServiceCard title="Kidan · ኪዳን" sample={page.samples.kidan} value={draft.kidan} onChange={kidan => change({ kidan })} isDark={isDark}>
-            <button role="switch" aria-checked={draft.showKidan} onClick={() => change({ showKidan: !draft.showKidan })} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', marginTop: 20, padding: 0, border: 'none', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+          <h2 style={heading}>General</h2>
+          <section style={{ ...sectionCard, padding: 24, marginBottom: 28 }}>
+            <button role="switch" aria-checked={draft.showKidan} onClick={() => change({ showKidan: !draft.showKidan })} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: 0, border: 'none', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
               <span style={switchTrack(draft.showKidan)}><span style={switchKnob(draft.showKidan)} /></span>
               <span style={{ ...label, margin: 0 }}>Show Kidan on kidase.org</span>
             </button>
-          </ServiceCard>
+          </section>
+          <h2 style={heading}>Slides</h2>
+          <ServiceCard title="Kidase · ቅዳሴ" sample={page.samples.kidase} value={draft.kidase} onChange={kidase => change({ kidase })} isDark={isDark} />
+          <ServiceCard title="Kidan · ኪዳን" sample={page.samples.kidan} value={draft.kidan} onChange={kidan => change({ kidan })} isDark={isDark} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'sticky', bottom: 0, padding: '14px 0', background: 'var(--bg)' }}>
             <button onClick={save} disabled={!changed || busy} style={{ height: 42, padding: '0 26px', borderRadius: 9, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 14, fontWeight: 600, cursor: changed && !busy ? 'pointer' : 'default', opacity: changed && !busy ? 1 : 0.45 }}>{busy ? 'Saving…' : 'Save'}</button>
             <span role="status" style={{ fontSize: 13, color: 'var(--text2)', display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -83,7 +85,7 @@ export const AdminSlides: React.FC<Props> = ({ token, onSignOut, onSaved, onUnsa
   );
 };
 
-const ServiceCard: React.FC<React.PropsWithChildren<{ title: string; sample: ServiceSample | null; value: ServiceSettings; onChange: (v: ServiceSettings) => void; isDark: boolean }>> = ({ title, sample, value, onChange, isDark, children }) => {
+const ServiceCard: React.FC<{ title: string; sample: ServiceSample | null; value: ServiceSettings; onChange: (v: ServiceSettings) => void; isDark: boolean }> = ({ title, sample, value, onChange, isDark }) => {
   const own = fullHex(sample?.template?.background.color ?? '#000000');
   const color = value.background ?? own;
   const available = sample?.languages ?? [];
@@ -104,7 +106,7 @@ const ServiceCard: React.FC<React.PropsWithChildren<{ title: string; sample: Ser
 
   return (
     <section style={{ ...sectionCard, padding: 24, marginBottom: 20 }}>
-      <h2 style={{ fontSize: 16, fontWeight: 600, margin: '0 0 16px', color: 'var(--text)' }}>{title}</h2>
+      <h3 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 16px', color: 'var(--text)' }}>{title}</h3>
       {!sample || !definition ? <p style={{ ...hint, margin: 0 }}>Not published yet</p> : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
           <div style={{ flex: '1 1 300px', minWidth: 0 }}>
@@ -132,11 +134,11 @@ const ServiceCard: React.FC<React.PropsWithChildren<{ title: string; sample: Ser
           </div>
         </div>
       )}
-      {children}
     </section>
   );
 };
 
+const heading: React.CSSProperties = { fontSize: 17, fontWeight: 600, margin: '0 0 12px', color: 'var(--text)' };
 const label: React.CSSProperties = { display: 'block', fontSize: 13.5, fontWeight: 500, color: 'var(--text)', marginBottom: 8 };
 const hint: React.CSSProperties = { display: 'block', fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 };
 const linkBtn: React.CSSProperties = { border: 'none', background: 'transparent', padding: 0, font: 'inherit', color: 'var(--accent)', textDecoration: 'underline', cursor: 'pointer' };
