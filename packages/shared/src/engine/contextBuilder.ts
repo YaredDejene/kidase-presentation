@@ -1,9 +1,10 @@
-import type { Presentation } from "../domain/entities/Presentation";
+import { isStandaloneService, type Presentation } from "../domain/entities/Presentation";
 import type { Slide } from "../domain/entities/Slide";
 import type { Variable } from "../domain/entities/Variable";
 import type { AppSettings } from "../domain/entities/AppSettings";
 import type { Gitsawe } from "../domain/entities/Gitsawe";
 import type { RuleDefinition } from "../domain/entities/RuleDefinition";
+import { READING_FIELDS, splitReading, type ReadingChoice } from "../domain/titleSlide";
 import { RuleContext, RuleEntry } from "./types";
 import { RuleEngine } from "./engine";
 
@@ -67,6 +68,11 @@ export interface BuildContextArgs {
   gitsaweRules?: RuleDefinition[];
   overrideDate?: Date;
   extra?: Record<string, unknown>;
+  readingChoice?: ReadingChoice;
+  /** lineId of a lower-priority matching gitsawe line to use instead of the first match. */
+  gitsaweLineId?: string;
+  /** Collect every matching gitsawe line into meta.gitsaweLines (costs evaluating all selection rules). */
+  listGitsaweLines?: boolean;
 }
 
 export function buildContext(args: BuildContextArgs): RuleContext {
@@ -152,14 +158,35 @@ export function buildContext(args: BuildContextArgs): RuleContext {
     presentation: {}, slide: {}, vars: {}, settings: {}, meta,
   }).matched;
 
-  // Resolve the current Gitsawe based on selection rules and priority
-  const matched = getCurrentGitsawe(
-    args.gitsawes ?? [],
+  // Resolve the current Gitsawe based on selection rules and priority; gitsaweLineId picks a lower-priority match.
+  // A standalone service (Kidan) has none, so the anaphora merge, readings and title slide leave it out too.
+  const lineId = args.gitsaweLineId;
+  const matches = getMatchingGitsawes(
+    isStandaloneService(args.presentation?.type) ? [] : args.gitsawes ?? [],
     args.gitsaweRules ?? [],
     meta,
+    args.listGitsaweLines ? () => false : lineId ? g => g.lineId === lineId : () => true,
   );
+  const matched = matches.find(g => g.lineId === lineId) ?? matches[0];
+  if (args.listGitsaweLines && matches.length > 1) {
+    meta.gitsaweLines = matches.map(g => ({ id: g.id, lineId: g.lineId, name: g.name, additionalInfo: g.additionalInfo, kidaseType: g.kidaseType }));
+    meta.gitsaweLine = matches.indexOf(matched);
+  }
   if (matched) {
-    meta.gitsawe = toRecord(matched);
+    const gitsawe = toRecord(matched);
+    // Readings and anaphora with alternatives: everything downstream (slides, rules, the secondary
+    // kidase, title slide) sees only the chosen one.
+    const options: Record<string, string[]> = {};
+    for (const r of READING_FIELDS) {
+      const value = gitsawe[r.field];
+      if (typeof value !== "string") continue;
+      const parts = splitReading(value);
+      if (parts.length < 2) continue;
+      options[r.key] = parts;
+      gitsawe[r.field] = parts[args.readingChoice?.[r.key] ?? 0] ?? parts[0];
+    }
+    meta.gitsawe = gitsawe;
+    if (Object.keys(options).length > 0) meta.readingOptions = options;
   }
 
   return {
@@ -174,14 +201,16 @@ export function buildContext(args: BuildContextArgs): RuleContext {
 /**
  * Walk Gitsawe records by priority (1 → 2 → 3).
  * For each record, evaluate its selection rules against the meta object.
- * Return the first record whose rule matches.
+ * Return the matching records in priority order, stopping after the first one `done` accepts.
  */
-function getCurrentGitsawe(
+function getMatchingGitsawes(
   gitsawes: Gitsawe[],
   gitsaweRules: RuleDefinition[],
   meta: Record<string, unknown>,
-): Gitsawe | null {
-  if (gitsawes.length === 0) return null;
+  done: (g: Gitsawe) => boolean,
+): Gitsawe[] {
+  const found: Gitsawe[] = [];
+  if (gitsawes.length === 0) return found;
 
   // Group enabled rules by gitsaweId for fast lookup
   const rulesByGitsaweId = new Map<string, RuleDefinition[]>();
@@ -214,9 +243,13 @@ function getCurrentGitsawe(
     for (const ruleDef of rules) {
       try {
         const ruleEntry: RuleEntry = JSON.parse(ruleDef.ruleJson);
+        // The engine caches the parsed rule by id; a rule without one would share another's AST.
+        if (!ruleEntry.id) ruleEntry.id = ruleDef.id;
         const result = localEngine.evaluateRule(ruleEntry, evalContext);
         if (result.matched) {
-          return record;
+          found.push(record);
+          if (done(record)) return found;
+          break;
         }
       } catch (err) {
         console.warn(`Skipping malformed rule "${ruleDef.name}":`, err);
@@ -224,7 +257,7 @@ function getCurrentGitsawe(
     }
   }
 
-  return null;
+  return found;
 }
 
 /** Shallow-convert a typed entity to Record<string, unknown> */

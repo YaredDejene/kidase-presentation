@@ -1,4 +1,4 @@
-import { Presentation } from '../domain/entities/Presentation';
+import { Presentation, isStandaloneService } from '../domain/entities/Presentation';
 import { Slide } from '../domain/entities/Slide';
 import { Template, TemplateDefinition, findDefaultTemplate } from '../domain/entities/Template';
 import templateSeeds from '../data/template-seeds.json';
@@ -63,7 +63,8 @@ export class PresentationService {
       type,
       templateId,
       languageMap,
-      isPrimary: true,
+      // The primary is the Kidase the apps open with.
+      isPrimary: !isStandaloneService(type),
       isActive: false,
     });
 

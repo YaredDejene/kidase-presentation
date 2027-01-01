@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVerses } from '../../hooks/useVerses';
 import { LANG_SLOTS, langField } from '@kidase/shared/domain/entities/Presentation';
@@ -11,6 +11,8 @@ export const VersesManager: React.FC = () => {
   const { verses, isLoading, importFromExcel, deleteAll } = useVerses();
   const [isDeleting, setIsDeleting] = useState(false);
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
+  // Only the languages that have verse text get a column.
+  const slots = useMemo(() => LANG_SLOTS.filter(slot => verses.some(v => v[langField('text', slot)])), [verses]);
 
   const handleImportExcel = useCallback(async () => {
     const filePath = await open({
@@ -73,14 +75,14 @@ export const VersesManager: React.FC = () => {
             <thead>
               <tr>
                 <th>{t('segmentId')}</th>
-                {LANG_SLOTS.map(slot => <th key={slot}>{t('textLang', { slot })}</th>)}
+                {slots.map(slot => <th key={slot}>{t('textLang', { slot })}</th>)}
               </tr>
             </thead>
             <tbody>
               {verses.map((v) => (
                 <tr key={v.id} className="verses-row">
                   <td className="verses-cell-segment">{v.segmentId}</td>
-                  {LANG_SLOTS.map(slot => (
+                  {slots.map(slot => (
                     <td key={slot} className="verses-cell-text">{truncate(v[langField('text', slot)], 60)}</td>
                   ))}
                 </tr>

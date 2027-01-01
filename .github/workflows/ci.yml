@@ -1,10 +1,11 @@
 name: CI
 
+# Pull requests run once (the pull_request event); pushes only on main after a merge.
+# Running on every branch push as well doubled every PR's cost and queued Dependabot bursts.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
-    branches: ["**"]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,13 +16,13 @@ jobs:
     name: Lint & Typecheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -29,15 +30,20 @@ jobs:
       - name: TypeScript typecheck
         run: pnpm -r typecheck
 
+      # Switched off for now because it fails on the current Expo package versions; remove `if: false` to bring it back.
+      - name: Expo doctor (mobile)
+        if: false
+        run: pnpm --filter mobile exec expo-doctor
+
   test:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: pnpm
@@ -51,11 +57,11 @@ jobs:
     name: Build Frontend
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: pnpm
@@ -69,11 +75,11 @@ jobs:
     name: Slide Layout Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: pnpm
@@ -88,7 +94,7 @@ jobs:
     name: Check Rust
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install system dependencies
         run: |
@@ -108,3 +114,22 @@ jobs:
       - name: Cargo clippy
         working-directory: apps/desktop/src-tauri
         run: cargo clippy -- -D warnings
+
+  # Fails on any high or critical advisory. Accepted findings are listed under
+  # pnpm.auditConfig.ignoreGhsas in the root package.json, each with a reason in the commit that added it.
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm audit --audit-level high

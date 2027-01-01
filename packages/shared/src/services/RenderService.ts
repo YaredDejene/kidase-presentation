@@ -6,10 +6,8 @@ import {
   Presentation,
   PresentationLanguage,
   getAllLanguages,
-  isStandaloneService,
   LANG_SLOTS,
 } from '../domain/entities/Presentation';
-import { Gitsawe } from '../domain/entities/Gitsawe';
 import { RuleDefinition } from '../domain/entities/RuleDefinition';
 import { getMergedEnabledSlides, dynamicSegmentId } from '../domain/slideFiltering';
 import { placeholderService } from './PlaceholderService';
@@ -17,7 +15,12 @@ import { ruleEngine } from '../engine';
 import { buildContext, BuildContextArgs } from '../engine/contextBuilder';
 import { RuleEntry, RuleContext } from '../engine/types';
 import { formatEthiopianDate } from '../domain/formatting';
-import { BLANK_FOR_COUNTRY, BLANK_VALUE, COUNTRY_VARIABLES, type Country } from '../domain/country';
+import { formatRefEn } from '../domain/bookNames';
+import { READING_FIELDS, buildTitleSlideInfo, readingShownBy, type ReadingChoice, type TitleSlideInfo } from '../domain/titleSlide';
+import { applyCountry, type Country } from '../domain/country';
+import { EXTRA_PLACEHOLDERS, NAME_PLACEHOLDERS } from '../domain/church';
+
+export { READING_FIELDS };
 
 export interface ResolvedReading {
   key: string;
@@ -28,6 +31,16 @@ export interface ResolvedReading {
   value: string;
   /** Position of the slide showing this reading, when one is displayed. */
   slideIndex?: number;
+  /** Alternatives the gitsawe lists for this reading; `value` is options[choice]. */
+  options?: string[];
+  choice?: number;
+}
+
+export interface ResolvedLine {
+  lineId: string;
+  name?: string;
+  additionalInfo?: string;
+  kidaseType?: string;
 }
 
 export interface ResolvedSection {
@@ -47,6 +60,8 @@ export interface ResolvedSlide {
   title: SlideTitle | null;
   footer: { title: SlideTitle | null; text: SlideBlock | null } | null;
   block: SlideBlock;
+  /** Key of the reading this slide shows; a fixed slide introducing a reading has none. */
+  reading?: string;
 }
 
 export interface RenderedContext {
@@ -57,12 +72,18 @@ export interface RenderedContext {
   feastAmh?: string;
   dayOfWeek: string;
   isMehella: boolean;
+  isFastingSeason: boolean;
 }
 
 export interface RenderResult {
   presentation: { id: string; name: string; amh?: string; type: string; secondaryName?: string };
   context: RenderedContext;
+  /** Raw engine meta the slides and rules were evaluated against. */
+  meta: Record<string, unknown>;
   readings: ResolvedReading[];
+  /** Every gitsawe line whose rules match the date, by priority, when more than one does; `lineChoice` is the one shown. */
+  lines?: ResolvedLine[];
+  lineChoice?: number;
   /**
    * Every language that has text in these slides, in display order. `enabled` marks the
    * presentation's own selection, which viewers start with; they may pick others.
@@ -71,6 +92,8 @@ export interface RenderResult {
   templates: Record<string, TemplateDefinition>;
   sections: ResolvedSection[];
   slides: ResolvedSlide[];
+  /** Summary for the viewer's generated first slide; not one of `slides`. */
+  titleSlide: TitleSlideInfo;
 }
 
 export interface RenderArgs {
@@ -78,42 +101,25 @@ export interface RenderArgs {
   /** YYYY-MM-DD; defaults to today when omitted. */
   date?: string;
   isMehella?: boolean;
+  /** Chosen alternative per reading key, for readings that list more than one. */
+  readingChoice?: ReadingChoice;
+  /** lineId of another gitsawe line matching the date, to use instead of the highest-priority one. */
+  line?: string;
   /** Swaps the patriarch and country placeholders and blanks the parish ones (public viewer). */
   country?: Country;
+  /** Leaves the church, archbishop and patriarch placeholders in the text, for the viewer to fill (see fillChurchNames). */
+  keepNames?: boolean;
+  /** Leaves the country and priest placeholders in the text as well. */
+  keepExtras?: boolean;
 }
-
-/** Maps Gitsawe record fields to the viewer's info panel. */
-const READING_FIELDS: { key: string; field: keyof Gitsawe; label: string; labelAmh: string; labelTi: string }[] = [
-  { key: 'kidaseType', field: 'kidaseType', label: 'Kidase Type', labelAmh: 'የቅዳሴ ዓይነት', labelTi: 'ዓይነት ቅዳሴ' },
-  { key: 'pauline', field: 'messageStPaul', label: 'Pauline Epistle', labelAmh: 'መልእክተ ጳውሎስ', labelTi: 'መልእኽቲ ጳውሎስ' },
-  { key: 'apostle', field: 'messageApostle', label: 'Catholic Epistle', labelAmh: 'መልእክተ ሐዋርያት', labelTi: 'መልእኽቲ ሓዋርያት' },
-  { key: 'acts', field: 'messageBookOfActs', label: 'Acts of the Apostles', labelAmh: 'ግብረ ሐዋርያት', labelTi: 'ግብሪ ሓዋርያት' },
-  { key: 'misbak', field: 'misbak', label: 'Misbak', labelAmh: 'ምስባክ', labelTi: 'ምስባክ' },
-  { key: 'gospel', field: 'wengel', label: 'Gospel', labelAmh: 'ወንጌል', labelTi: 'ወንጌል' },
-];
 
 interface LoadedSet {
   presentation: Presentation;
   slides: Slide[];
   template: Template | null;
   variables: Variable[];
-}
-
-/** Country-specific copies of the placeholder variables, parish ones blanked; the stored values stay untouched. */
-export function applyCountry(variables: Variable[], country: Country): Variable[] {
-  const values = COUNTRY_VARIABLES[country];
-  return variables.map(v => {
-    const langValues = values[v.name as keyof typeof values];
-    if (langValues) {
-      const fields = Object.fromEntries(LANG_SLOTS.map(slot => [`value${slot}`, langValues[slot] ?? '']));
-      return { ...v, ...fields, value: langValues.Lang2 ?? langValues.Lang1 ?? '' };
-    }
-    if (BLANK_FOR_COUNTRY.includes(v.name)) {
-      const fields = Object.fromEntries(LANG_SLOTS.map(slot => [`value${slot}`, BLANK_VALUE]));
-      return { ...v, ...fields, value: BLANK_VALUE };
-    }
-    return v;
-  });
+  /** The variables replaced in the text: without the names under `keepNames`, which rules can still read. */
+  textVariables: Variable[];
 }
 
 /**
@@ -126,7 +132,7 @@ export class RenderService {
   constructor(private readonly repos: Repositories) {}
 
   async render(args: RenderArgs): Promise<RenderResult> {
-    const primary = await this.loadSet(args.presentationId, args.country);
+    const primary = await this.loadSet(args.presentationId, args);
     if (!primary) {
       throw new Error(`Presentation ${args.presentationId} not found`);
     }
@@ -152,19 +158,20 @@ export class RenderService {
       gitsaweRules,
       overrideDate,
       extra: { isMehella },
+      readingChoice: args.readingChoice,
+      gitsaweLineId: args.line,
     };
-    const context = buildContext(baseCtxArgs);
+    const context = buildContext({ ...baseCtxArgs, listGitsaweLines: true });
     const meta = context.meta;
 
-    // Secondary kidase auto-merge (driven by resolved gitsawe.kidaseType). A standalone
-    // service (Kidan) renders on its own.
+    // Secondary kidase auto-merge (driven by resolved gitsawe.kidaseType)
     const gitsaweMeta = meta.gitsawe as Record<string, unknown> | undefined;
     const kidaseType = gitsaweMeta?.kidaseType as string | undefined;
     let secondary: LoadedSet | null = null;
-    if (!isStandaloneService(primary.presentation.type) && kidaseType && kidaseType !== primary.presentation.name) {
+    if (kidaseType && kidaseType !== primary.presentation.name) {
       const secPres = await this.repos.presentation.getByName(kidaseType);
       if (secPres) {
-        secondary = await this.loadSet(secPres.id, args.country);
+        secondary = await this.loadSet(secPres.id, args);
       }
     }
 
@@ -209,7 +216,7 @@ export class RenderService {
     const slides: ResolvedSlide[] = displaySlides.map((slide, index) => {
       const isSec = isSecondarySlide(slide, secondarySlides);
       const owner = isSec && secondary ? secondary : primary;
-      const variables = owner.variables;
+      const variables = owner.textVariables;
 
       let template: Template | null;
       if (slide.templateOverrideId) {
@@ -238,6 +245,7 @@ export class RenderService {
           }
         : null;
 
+      const reading = readingShownBy(slide);
       return {
         id: slide.id,
         order: index,
@@ -246,6 +254,7 @@ export class RenderService {
         title,
         footer,
         block,
+        ...(reading ? { reading: reading.key } : {}),
       };
     });
 
@@ -260,24 +269,33 @@ export class RenderService {
         secondaryName: secondary?.presentation.name,
       },
       context: this.buildRenderedContext(meta, isMehella, gitsaweMeta, overrideDate),
-      readings: this.buildReadings(gitsaweMeta, displaySlides),
+      meta,
+      readings: this.buildReadings(gitsaweMeta, displaySlides, meta.readingOptions as Record<string, string[]> | undefined),
+      ...(meta.gitsaweLines ? {
+        lines: (meta.gitsaweLines as (ResolvedLine & { id: string })[]).map(({ id: _id, ...l }) => l),
+        lineChoice: meta.gitsaweLine as number,
+      } : {}),
       languages: getAllLanguages(primary.presentation.languageSettings, primary.presentation.languageMap)
         .filter(lang => slotsWithText.has(lang.slot)),
       templates,
       sections: [],
       slides,
+      titleSlide: buildTitleSlideInfo(meta, primary.presentation.name),
     };
   }
 
-  private async loadSet(presentationId: string, country?: Country): Promise<LoadedSet | null> {
+  private async loadSet(presentationId: string, { country, keepNames, keepExtras }: Pick<RenderArgs, 'country' | 'keepNames' | 'keepExtras'>): Promise<LoadedSet | null> {
     const presentation = await this.repos.presentation.getById(presentationId);
     if (!presentation) return null;
-    const [slides, template, variables] = await Promise.all([
+    const [slides, template, stored] = await Promise.all([
       this.repos.slide.getByPresentationId(presentationId),
       this.repos.template.getById(presentation.templateId),
       this.repos.variable.getByPresentationId(presentationId),
     ]);
-    return { presentation, slides, template, variables: country ? applyCountry(variables, country) : variables };
+    const variables = country ? applyCountry(stored, country) : stored;
+    const kept = [...(keepNames ? NAME_PLACEHOLDERS : []), ...(keepExtras ? EXTRA_PLACEHOLDERS : [])];
+    const textVariables = variables.filter(v => !kept.includes(v.name));
+    return { presentation, slides, template, variables, textVariables };
   }
 
   private evaluateRules(
@@ -320,10 +338,11 @@ export class RenderService {
       feastAmh: gitsaweMeta?.additionalInfo as string | undefined,
       dayOfWeek: String(meta.dayOfWeek ?? ''),
       isMehella,
+      isFastingSeason: Boolean(meta.isFastingSeason),
     };
   }
 
-  private buildReadings(gitsaweMeta: Record<string, unknown> | undefined, displaySlides: Slide[]): ResolvedReading[] {
+  private buildReadings(gitsaweMeta: Record<string, unknown> | undefined, displaySlides: Slide[], options: Record<string, string[]> = {}): ResolvedReading[] {
     if (!gitsaweMeta) return [];
     const readings: ResolvedReading[] = [];
     for (const r of READING_FIELDS) {
@@ -331,7 +350,14 @@ export class RenderService {
       if (value !== undefined && value !== null && String(value).trim() !== '') {
         // The dynamic slide for a reading names its gitsawe field, e.g. @meta.gitsawe.wengel.
         const slideIndex = displaySlides.findIndex(s => s.lineId === `@meta.gitsawe.${r.field}`);
-        readings.push({ key: r.key, label: r.label, labelAmh: r.labelAmh, labelTi: r.labelTi, value: String(value), ...(slideIndex >= 0 ? { slideIndex } : {}) });
+        const opts = options[r.key];
+        readings.push({
+          key: r.key, label: r.label, labelAmh: r.labelAmh, labelTi: r.labelTi, value: String(value),
+          // English reference for English viewers, e.g. "Romans 11:13-25"; the anaphora has none.
+          ...(r.key !== 'kidaseType' ? { ref: formatRefEn(String(value)) } : {}),
+          ...(slideIndex >= 0 ? { slideIndex } : {}),
+          ...(opts ? { options: opts, choice: Math.max(0, opts.indexOf(String(value))) } : {}),
+        });
       }
     }
     return readings;

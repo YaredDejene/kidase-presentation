@@ -4,7 +4,12 @@ import { Slide } from '@kidase/shared/domain/entities/Slide';
 import { Template, EnabledLanguage, templateLanguages } from '@kidase/shared/domain/entities/Template';
 import { Variable } from '@kidase/shared/domain/entities/Variable';
 import { OrderedLanguage, LangSlot, firstText } from '@kidase/shared/domain/entities/Presentation';
-import { placeholderService } from '@kidase/shared';
+import { placeholderService, TITLE_SLIDE_ID, buildTitleSlideInfo, withReadingSlides, withReadingReference } from '@kidase/shared';
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { TitleSlideView } from '@kidase/shared/render/TitleSlideView';
+import { ARABIC_SLIDE_FONT, loadArabicFont, startAlign } from '@kidase/shared/render/SlideView';
 import { computeFontScale } from '@kidase/shared/domain/formatting';
 
 export interface PdfExportOptions {
@@ -61,9 +66,22 @@ export class PdfExportService {
       const slideLanguages = languagesMap?.get(slide.id) || languages;
       const container = this.createSlideContainer(slide, slideTemplate, slideVariables, slideLanguages, opts, meta ?? undefined);
       document.body.appendChild(container);
+      // The generated title slide has its own layout; mount the shared component instead.
+      const titleRoot = slide.id === TITLE_SLIDE_ID ? createRoot(container) : null;
+      if (titleRoot) {
+        container.style.padding = '0';
+        container.replaceChildren();
+        flushSync(() => titleRoot.render(createElement(TitleSlideView, {
+          definition: slideTemplate.definitionJson,
+          info: withReadingSlides(buildTitleSlideInfo(meta, slide.titleJson?.Lang1 ?? ''), slides),
+          scale: opts.width / DESIGN_WIDTH,
+        })));
+      }
 
       try {
-        // Layout is synchronous; only fonts may still be loading.
+        // Layout is synchronous; only fonts may still be loading. The Arabic one is requested only
+        // when Arabic is laid out, so it is fetched up front (a no-op once cached).
+        await loadArabicFont();
         await document.fonts?.ready;
 
         // Convert to canvas
@@ -88,6 +106,18 @@ export class PdfExportService {
         const imgData = canvas.toDataURL('image/jpeg', 0.85);
         pdf.addImage(imgData, 'JPEG', 0, 0, opts.width, opts.height);
 
+        // The page is an image, so links (e.g. kidase.org on the title slide) go on top as clickable areas.
+        const origin = container.getBoundingClientRect();
+        for (const el of container.querySelectorAll<HTMLElement>('[data-href]')) {
+          const r = el.getBoundingClientRect();
+          pdf.link(r.left - origin.left, r.top - origin.top, r.width, r.height, { url: el.dataset.href! });
+        }
+        // Jumps within the PDF, e.g. a reading on the title slide to its page (one page per slide).
+        for (const el of container.querySelectorAll<HTMLElement>('[data-page]')) {
+          const r = el.getBoundingClientRect();
+          pdf.link(r.left - origin.left, r.top - origin.top, r.width, r.height, { pageNumber: Number(el.dataset.page) + 1 });
+        }
+
         // Free canvas memory
         canvas.width = 0;
         canvas.height = 0;
@@ -96,6 +126,7 @@ export class PdfExportService {
         // Add a blank page for failed slides instead of crashing
         if (i > 0) pdf.addPage();
       } finally {
+        titleRoot?.unmount();
         document.body.removeChild(container);
       }
     }
@@ -217,13 +248,15 @@ export class PdfExportService {
         const adjustedFontSize = s(langDef.fontSize) * fontScale;
         Object.assign(langEl.style, {
           fontSize: `${adjustedFontSize}px`,
-          fontFamily: langDef.fontFamily,
+          // The template font has no Arabic letters; the bundled Arabic font fills in for them.
+          fontFamily: `${langDef.fontFamily}, ${ARABIC_SLIDE_FONT}`,
           color: langDef.color,
-          textAlign: langDef.alignment,
+          textAlign: startAlign(langDef.alignment),
           lineHeight: String(langDef.lineHeight),
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-word',
         });
+        langEl.dir = 'auto'; // Arabic reads right to left
         langEl.textContent = text;
         contentWrapper.appendChild(langEl);
       }
@@ -254,10 +287,10 @@ export class PdfExportService {
     const { title: footerTitle, text: footerText } = slide.footerJson;
 
     const processedFooterTitle = footerTitle
-      ? placeholderService.replaceInTitle(footerTitle, variables, meta)
+      ? withReadingReference(placeholderService.replaceInTitle(footerTitle, variables, meta), enabledLanguages)
       : null;
     const processedFooterText = footerText
-      ? placeholderService.replaceInBlock(footerText, variables, meta)
+      ? withReadingReference(placeholderService.replaceInBlock(footerText, variables, meta), enabledLanguages)
       : null;
 
     if (!processedFooterTitle && !processedFooterText) return null;
@@ -285,7 +318,8 @@ export class PdfExportService {
         }
 
         const langSpan = document.createElement('span');
-        langSpan.style.fontFamily = langDef.fontFamily;
+        langSpan.dir = 'auto';
+        langSpan.style.fontFamily = `${langDef.fontFamily}, ${ARABIC_SLIDE_FONT}`;
         langSpan.style.color = langDef.color;
 
         if (titlePart) {

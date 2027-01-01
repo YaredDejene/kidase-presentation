@@ -1,0 +1,40 @@
+# Weekly dependency PRs. Expo packages are grouped because the SDK pins them to one another;
+# updating them one at a time produces PRs that expo-doctor rejects.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    # react and react-dom are held at one version by pnpm.overrides and move only with the Expo SDK.
+    ignore:
+      - dependency-name: react
+      - dependency-name: react-dom
+      # The mobile app needs the newer TypeScript of its Expo SDK; a group update puts every app on one version.
+      - dependency-name: typescript
+      # Major versions are updated by hand, since green checks do not show a wrong date or slide layout. Security updates still come.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # The Expo SDK pins these; they move with "npx expo install --fix".
+      - dependency-name: react-native
+      - dependency-name: react-native-*
+      - dependency-name: "@react-native*/*"
+    groups:
+      expo:
+        patterns: ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "@react-native*/*"]
+      fastify:
+        patterns: ["fastify", "@fastify/*"]
+      dev:
+        dependency-type: development
+      # Everything else in one pull request. Separate ones only show up three at a time.
+      libraries:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: cargo
+    directory: /apps/desktop/src-tauri
+    schedule: { interval: monthly }

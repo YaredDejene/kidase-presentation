@@ -5,3 +5,7 @@
 **/.git
 **/*.kidase
 apps/desktop/src-tauri
+**/.venv
+docs/manual/site
+docs/manual/*/site
+docs/manual/*/.cache

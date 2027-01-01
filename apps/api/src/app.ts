@@ -2,17 +2,21 @@ import Fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import compress from '@fastify/compress';
 import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import jwt from '@fastify/jwt';
 import swagger from '@fastify/swagger';
 import scalarApiReference from '@scalar/fastify-api-reference';
 import { Db } from 'mongodb';
 import type { Repositories, Presentation, LangSlot } from '@kidase/shared';
-import { RenderService, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country } from '@kidase/shared';
+import { RenderService, ReadingsService, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country, type RenderResult } from '@kidase/shared';
 import { getContentVersion, bumpContentVersion } from './contentVersion';
 import { RenderCache } from './renderCache';
 import { cachedRepositories } from './cachedRepos';
 import { createBackup, BackupData } from './backup';
 import { importKidaseBackup } from './importer/kidaseImporter';
+import { registerChurchRoutes } from './church';
+import type { SendEmail } from './email';
 
 export interface BuildAppOptions {
   repos: Repositories;
@@ -22,6 +26,8 @@ export interface BuildAppOptions {
   adminEmail?: string;
   adminPassword?: string;
   jwtSecret?: string;
+  siteUrl?: string;
+  sendEmail?: SendEmail;
   appVersion?: string;
 }
 
@@ -37,11 +43,33 @@ function langCodes(p: Presentation): string[] {
   return LANG_SLOTS.filter(s => p.languageMap[s]).map(s => LANG_CODE[s] ?? p.languageMap[s]!.toLowerCase());
 }
 
+const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-');
+
+/**
+ * Trims a render to the slide text of the wanted languages, each given as a slot or a name
+ * ("Lang3" or "tigrinya"). "default", or nothing recognised, means the presentation's own selection,
+ * as far as its templates have rows to show it.
+ * Titles, footers and the language list stay whole: slide sizing reads the first two whatever
+ * is shown, and viewers pick from the full list.
+ */
+export function withLanguages<T extends Pick<RenderResult, 'languages' | 'slides' | 'templates'>>(result: T, wanted: string): T & { includedSlots: LangSlot[] } {
+  const names = wanted.split(',');
+  const asked = result.languages.filter(l => names.includes(l.slot) || names.includes(langSlug(l.name)));
+  const capacity = Math.max(0, ...Object.values(result.templates).map(def => def.languages.length));
+  const includedSlots = (asked.length ? asked : result.languages.filter(l => l.enabled).slice(0, capacity)).map(l => l.slot);
+  const slides = result.slides.map(s => ({
+    ...s,
+    block: Object.fromEntries(includedSlots.filter(slot => s.block[slot] !== undefined).map(slot => [slot, s.block[slot]])),
+  }));
+  return { ...result, slides, includedSlots };
+}
+
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
-  // bodyLimit raised so /admin/restore can accept a full .kidase backup.
-  const app = Fastify({ logger: false, bodyLimit: 64 * 1024 * 1024, trustProxy: true });
+  // bodyLimit raised so /admin/restore can accept a full .kidase backup (about 4 MB per language of verse text).
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024 * 1024, trustProxy: true });
   const repoCache = cachedRepositories(opts.repos);
   const renderService = new RenderService(repoCache.repos);
+  const readingsService = new ReadingsService(repoCache.repos);
   const cache = new RenderCache();
   // Part of every render ETag so a new build invalidates what browsers kept under stale-while-revalidate.
   const build = Date.now().toString(36);
@@ -50,10 +78,20 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const adminPassword = opts.adminPassword ?? 'changeme';
   const appVersion = opts.appVersion ?? '1.0.3';
 
-  await app.register(cors, { origin: true });
+  // Native apps send no Origin header, so this only restricts browsers to our own pages (and the local dev servers).
+  await app.register(cors, { origin: ['https://kidase.org', 'https://kidase.online', /^http:\/\/localhost(:\d+)?$/] });
+  // CSP is off because the Scalar docs page at /docs inlines its scripts.
+  await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(compress, { global: true });
-  await app.register(rateLimit, { max: opts.rateLimitMax ?? 120, timeWindow: '1 minute' });
-  await app.register(jwt, { secret: opts.jwtSecret ?? 'dev-insecure-secret-change-me' });
+  await app.register(rateLimit, {
+    max: opts.rateLimitMax ?? 120,
+    timeWindow: '1 minute',
+    // Behind the Cloudflare proxy the socket peer is an edge node shared by many users; CF-Connecting-IP is the client.
+    // Trusting it is safe only while the Hetzner firewall admits 80/443 from Cloudflare ranges alone.
+    keyGenerator: req => (req.headers['cf-connecting-ip'] as string | undefined) ?? req.ip,
+  });
+  const jwtSecret = opts.jwtSecret ?? 'dev-insecure-secret-change-me';
+  await app.register(jwt, { secret: jwtSecret });
 
   // OpenAPI document (generated from route schemas) + Scalar reference/testing UI.
   await app.register(swagger, {
@@ -65,6 +103,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       },
       tags: [
         { name: 'public', description: 'Public viewer endpoints' },
+        { name: 'church', description: 'Church accounts and profiles (JWT bearer)' },
         { name: 'admin', description: 'Auth-protected admin endpoints (JWT bearer)' },
       ],
       components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
@@ -76,6 +115,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   function cacheHeaders(reply: FastifyReply, etag: string): void {
     reply.header('ETag', etag);
     reply.header('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=86400`);
+  }
+  /** Readings change only with a content edit; let the CDN hold them for an hour so spikes never reach the pod. */
+  function cdnCacheHeaders(reply: FastifyReply, etag: string): void {
+    reply.header('ETag', etag);
+    reply.header('Cache-Control', `public, max-age=${maxAge}, s-maxage=3600, stale-while-revalidate=86400`);
   }
 
   app.get('/api/v1/health', { schema: { tags: ['public'], summary: 'Health check' } }, async () => ({ ok: true }));
@@ -138,7 +182,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   // The heavy, deterministic, cacheable render.
-  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country } }>(
+  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country; readings?: string; line?: string; limit?: number; langs?: string; names?: 'keep'; extraNames?: 'keep' } }>(
     '/api/v1/presentations/:id/render',
     {
       schema: {
@@ -151,6 +195,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
             date: { type: 'string', description: 'Service date, YYYY-MM-DD (defaults to today)' },
             mehella: { type: 'string', description: '"1"/"true" for the Mehella variant', enum: ['0', '1', 'true', 'false'] },
             country: { type: 'string', description: 'Patriarch and country placeholders for this country; parish placeholders left blank', enum: COUNTRIES },
+            readings: { type: 'string', description: 'Chosen alternative for readings that list more than one, e.g. "gospel:1,misbak:1" (0-based; default 0)', pattern: '^([A-Za-z]+:\\d{1,2}(,[A-Za-z]+:\\d{1,2})*)?$' },
+            line: { type: 'string', maxLength: 40, description: 'lineId of another gitsawe line matching the date (see `lines` in the response); defaults to the highest-priority one' },
+            limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Return only the first N slides (everything else is complete); totalSlides gives the full count' },
+            names: { type: 'string', enum: ['keep'], description: 'Leave @CHURCH_NAME, @ARCHBISHOP_NAME and @PATRIARCH_NAME in the text for the viewer to fill, so every church shares one cached render' },
+            extraNames: { type: 'string', enum: ['keep'], description: 'Leave @COUNTRY_NAME and @HEAD_NAME in the text too. Separate from `names`, whose older callers do not fill them' },
+            langs: { type: 'string', maxLength: 300, description: 'Send slide text only for these languages, by slot or name, e.g. "Lang1,Lang3" or "geez,tigrinya"; "default" for the presentation\'s own selection. Omit for every language. `includedSlots` in the response lists what was sent.' },
           },
         },
       },
@@ -160,9 +210,19 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       const date = req.query.date;
       const mehella = req.query.mehella === '1' || req.query.mehella === 'true';
       const country = req.query.country;
+      const line = req.query.line || undefined;
+      const keepNames = req.query.names === 'keep';
+      const keepExtras = req.query.extraNames === 'keep';
+      // Sorted and without zeros (the default), so equivalent choices share a cache entry.
+      const readingChoice = Object.fromEntries((req.query.readings ?? '').split(',').filter(Boolean)
+        .map(p => p.split(':')).filter(([, n]) => Number(n) > 0).map(([k, n]) => [k, Number(n)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
+      const readingsKey = Object.entries(readingChoice).map(([k, n]) => `${k}${n}`).join('.');
       const cv = await getContentVersion(opts.db);
       repoCache.atVersion(cv);
-      const key = `${cv}.${build}:${id}:${date ?? ''}:${mehella ? 1 : 0}:${country ?? ''}`;
+      const fullKey = `${cv}.${build}:${id}:${date ?? ''}:${mehella ? 1 : 0}:${country ?? ''}:${readingsKey}:${encodeURIComponent(line ?? '')}${keepNames ? ':n' : ''}${keepExtras ? ':x' : ''}`;
+      const limit = req.query.limit;
+      const langs = req.query.langs;
+      const key = fullKey + (langs ? `:g${encodeURIComponent(langs)}` : '') + (limit ? `:l${limit}` : '');
       const etag = `"${key}"`;
 
       if (req.headers['if-none-match'] === etag) {
@@ -177,38 +237,119 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         return reply.send(cached.body);
       }
 
-      let result;
-      try {
-        result = await renderService.render({ presentationId: id, date, isMehella: mehella, country });
-      } catch {
-        return reply.code(404).send({ error: 'Presentation not found' });
+      // A limited or language-trimmed response is cut from the full one, so they all share a single render.
+      let full = cache.get(fullKey)?.body;
+      if (!full) {
+        let result;
+        try {
+          result = await renderService.render({ presentationId: id, date, isMehella: mehella, country, readingChoice, line, keepNames, keepExtras });
+        } catch {
+          return reply.code(404).send({ error: 'Presentation not found' });
+        }
+        full = JSON.stringify({ ...result, totalSlides: result.slides.length, dataVersion: String(cv) });
+        cache.set(fullKey, { etag: `"${fullKey}"`, body: full });
       }
 
-      const body = JSON.stringify({ ...result, dataVersion: String(cv) });
-      cache.set(key, { etag, body });
+      let body = full;
+      if (limit || langs) {
+        let parsed = JSON.parse(full);
+        if (limit) parsed = { ...parsed, slides: parsed.slides.slice(0, limit) };
+        if (langs) parsed = withLanguages(parsed, langs);
+        body = JSON.stringify(parsed);
+        cache.set(key, { etag, body });
+      }
       cacheHeaders(reply, etag);
       reply.header('content-type', 'application/json; charset=utf-8');
       return reply.send(body);
     },
   );
 
-  // ---- Admin (JWT-protected) ----
-  async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
-    try { await req.jwtVerify(); } catch { return reply.code(401).send({ error: 'Unauthorized' }); }
+  // ---- Lectionary readings for the mobile app ----
+  const MAX_RANGE_DAYS = 400;
+  const dateDesc = { type: 'string', description: 'YYYY-MM-DD' } as const;
+
+  /** Serves a JSON body under the content-version ETag, replaying the in-process cache when warm. */
+  async function sendCached(req: FastifyRequest, reply: FastifyReply, key: string, produce: () => Promise<unknown>) {
+    const etag = `"${key}"`;
+    if (req.headers['if-none-match'] === etag) {
+      cdnCacheHeaders(reply, etag);
+      return reply.code(304).send();
+    }
+    let entry = cache.get(key);
+    if (!entry) {
+      entry = { etag, body: JSON.stringify(await produce()) };
+      cache.set(key, entry);
+    }
+    cdnCacheHeaders(reply, etag);
+    reply.header('content-type', 'application/json; charset=utf-8');
+    return reply.send(entry.body);
   }
 
+  app.get<{ Querystring: { date?: string; from?: string; to?: string } }>('/api/v1/readings', {
+    schema: {
+      tags: ['public'],
+      summary: 'The five Gitsawe readings with verse text for one date, or { days } for a range',
+      querystring: {
+        type: 'object',
+        properties: {
+          date: { ...dateDesc, description: 'One day, YYYY-MM-DD (defaults to today when no range is given)' },
+          from: { ...dateDesc, description: 'Range start, with `to`; at most 400 days' },
+          to: dateDesc,
+        },
+      },
+    },
+  }, async (req, reply) => {
+    const { from, to } = req.query;
+    const cv = await getContentVersion(opts.db);
+    repoCache.atVersion(cv);
+    if (from || to) {
+      const start = from ? parseIsoDate(from) : null;
+      const end = to ? parseIsoDate(to) : null;
+      if (!start || !end || end < start) return reply.code(400).send({ error: 'from and to must be valid YYYY-MM-DD dates, from first' });
+      if ((end.getTime() - start.getTime()) / 86_400_000 >= MAX_RANGE_DAYS) return reply.code(400).send({ error: `Range longer than ${MAX_RANGE_DAYS} days` });
+      return sendCached(req, reply, `${cv}.${build}:readings:${from}..${to}`, async () => ({ days: await readingsService.getRange(from!, to!) }));
+    }
+    const date = req.query.date ?? new Date().toISOString().slice(0, 10);
+    if (!parseIsoDate(date)) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
+    return sendCached(req, reply, `${cv}.${build}:readings:${date}`, () => readingsService.getDay(date));
+  });
+
+  app.get('/api/v1/languages', {
+    schema: { tags: ['public'], summary: 'Languages that carry verse text, each named in its own script' },
+  }, async (req, reply) => {
+    const cv = await getContentVersion(opts.db);
+    repoCache.atVersion(cv);
+    return sendCached(req, reply, `${cv}.${build}:languages`, async () => ({ languages: await readingsService.getLanguages() }));
+  });
+
+  // ---- Admin (JWT-protected) ----
+  const ADMIN_DAYS = 30;
+  /** In every admin token, so changing ADMIN_PASSWORD ends the open admin sessions. Keyed, so the token gives nothing away about the password. */
+  const adminVersion = createHmac('sha256', jwtSecret).update(adminPassword).digest('base64url').slice(0, 16);
+  async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
+    // Church sessions are signed with the same secret, so a valid token alone is not enough.
+    const claims = await req.jwtVerify<{ role?: string; v?: string }>().catch(() => null);
+    if (claims?.role !== 'admin' || claims.v !== adminVersion) return reply.code(401).send({ error: 'Unauthorized' });
+  }
+
+  const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+  /** A token when these are the admin's credentials, otherwise null. */
+  const adminLogin = (email: string, password: string): string | null =>
+    safeEqual(email, adminEmail) && safeEqual(password, adminPassword) ? app.jwt.sign({ sub: email, role: 'admin', v: adminVersion }, { expiresIn: `${ADMIN_DAYS}d` }) : null;
+
   app.post<{ Body: { email?: string; password?: string } }>('/api/v1/admin/login', {
+    // The only credential-guessing surface: a much tighter bucket than the public routes.
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: {
       tags: ['admin'], summary: 'Sign in, returns a JWT bearer token',
       body: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string' }, password: { type: 'string' } } },
     },
   }, async (req, reply) => {
     const { email, password } = req.body ?? {};
-    if (email !== adminEmail || password !== adminPassword) {
-      return reply.code(401).send({ error: 'Invalid credentials' });
-    }
-    const token = app.jwt.sign({ sub: email, role: 'admin' }, { expiresIn: '12h' });
-    return { token, tokenType: 'Bearer', expiresIn: 43200 };
+    const token = adminLogin(email ?? '', password ?? '');
+    if (!token) return reply.code(401).send({ error: 'Invalid credentials' });
+    return { token, tokenType: 'Bearer', expiresIn: ADMIN_DAYS * 86_400 };
   });
 
   app.get('/api/v1/admin/backup', {
@@ -219,6 +360,23 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     reply.header('content-type', 'application/json; charset=utf-8');
     reply.header('content-disposition', `attachment; filename="kidase-backup-${backup.createdAt.slice(0, 10)}.kidase"`);
     return backup;
+  });
+
+  app.get<{ Querystring: { from: string; to: string } }>('/api/v1/admin/line-overlaps', {
+    preHandler: requireAdmin,
+    schema: {
+      tags: ['admin'], summary: 'Dates where more than one gitsawe line matches, with the lines in priority order',
+      security: [{ bearerAuth: [] }],
+      querystring: { type: 'object', required: ['from', 'to'], properties: { from: dateDesc, to: dateDesc } },
+    },
+  }, async (req, reply) => {
+    const { from, to } = req.query;
+    const start = parseIsoDate(from);
+    const end = parseIsoDate(to);
+    if (!start || !end || end < start) return reply.code(400).send({ error: 'from and to must be valid YYYY-MM-DD dates, from first' });
+    if ((end.getTime() - start.getTime()) / 86_400_000 >= MAX_RANGE_DAYS) return reply.code(400).send({ error: `Range longer than ${MAX_RANGE_DAYS} days` });
+    repoCache.atVersion(await getContentVersion(opts.db));
+    return { days: await readingsService.getLineOverlaps(from, to) };
   });
 
   app.post<{ Body: BackupData }>('/api/v1/admin/restore', {
@@ -232,10 +390,19 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     if (!req.body?.data || typeof req.body.data !== 'object') {
       return reply.code(400).send({ error: 'Invalid backup: missing data' });
     }
+    // The import clears everything first, so a wrong or cut-off file has to be refused before that.
+    const { presentations, slides } = req.body.data as Record<string, unknown>;
+    if (![presentations, slides].every(rows => Array.isArray(rows) && rows.length > 0)) {
+      return reply.code(400).send({ error: 'This backup has no slides. Nothing was changed.' });
+    }
     const counts = await importKidaseBackup(opts.db, req.body);
     const contentVersion = await bumpContentVersion(opts.db);
     return { counts, contentVersion };
   });
+
+  await app.register(async scope => registerChurchRoutes(scope, {
+    db: opts.db, requireAdmin, adminLogin, siteUrl: opts.siteUrl ?? 'http://localhost:5174', sendEmail: opts.sendEmail,
+  }));
 
   return app;
 }

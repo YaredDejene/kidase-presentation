@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { toEC } from 'kenat';
-import { isStandaloneService, type OrderedLanguage } from '@kidase/shared';
+import { isStandaloneService, onlyReadings, type LangSlot, type OrderedLanguage } from '@kidase/shared';
 import type { RenderPayload } from '../api/client';
-import { iconBtn } from '../theme';
+import { iconBtn, select } from '../theme';
 import { Close, Download, Check } from '../icons';
-import type { Strings } from '../i18n';
+import type { Strings, UiLang } from '../i18n';
+import { LanguagePicker } from './LanguagePicker';
 
 type Status = 'idle' | 'running' | 'done';
 
@@ -12,13 +13,24 @@ interface Props {
   t: Strings;
   onClose: () => void;
   payload: RenderPayload;
-  languages: OrderedLanguage[];
+  uiLang: UiLang;
+  isDark: boolean;
+  /** The languages on screen, which the choice here starts with and does not change. */
+  activeSlots: LangSlot[];
+  capacity: number;
+  /** Chosen slots as languages, in display order. */
+  languagesFor: (slots: LangSlot[]) => OrderedLanguage[];
+  /** The slides with text for these languages. */
+  loadSlides: (slots: LangSlot[]) => Promise<RenderPayload>;
 }
 
-const FORMATS = ['pdf', 'pptx'] as const;
-
-export const ExportDialog: React.FC<Props> = ({ t, onClose, payload, languages }) => {
-  const [fmt, setFmt] = useState<'pdf' | 'pptx'>('pdf');
+export const ExportDialog: React.FC<Props> = ({ t, onClose, payload, uiLang, isDark, activeSlots, capacity, languagesFor, loadSlides }) => {
+  const [scope, setScope] = useState<'all' | 'readings'>('all');
+  const [slots, setSlots] = useState(activeSlots);
+  const readings = useMemo(() => onlyReadings(payload), [payload]);
+  const hasReadings = readings.slides.some(s => !s.titleInfo);
+  const toggle = (slot: LangSlot) => setSlots(prev =>
+    prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev);
   const [status, setStatus] = useState<Status>('idle');
   const [pct, setPct] = useState(0);
   const [fileName, setFileName] = useState('');
@@ -27,20 +39,20 @@ export const ExportDialog: React.FC<Props> = ({ t, onClose, payload, languages }
   const [y, m, d] = greg.split('-').map(Number);
   const ec = toEC(y, m, d);
   const pad = (n: number) => String(n).padStart(2, '0');
-  const service = isStandaloneService(payload.presentation.type) ? 'kidan' : 'kidase';
-  const base = `${service}_${greg}_EC-${ec.year}-${pad(ec.month)}-${pad(ec.day)}`;
+  const isKidan = isStandaloneService(payload.presentation.type);
+  const base = `${isKidan ? 'kidan' : 'kidase'}_${greg}_EC-${ec.year}-${pad(ec.month)}-${pad(ec.day)}`;
 
   const run = async () => {
-    const name = `${base}.${fmt}`;
+    const name = `${base}${scope === 'readings' ? '_readings' : ''}.pdf`;
     setFileName(name);
     setStatus('running');
     setPct(0);
     const onProgress = (c: number, t: number) => setPct(Math.round((c / t) * 100));
     try {
-      // The PDF and PPTX libraries are over half the bundle; load them only when exporting.
-      const { exportPdf, exportPptx } = await import('../export/exporters');
-      if (fmt === 'pdf') await exportPdf(payload, languages, name, onProgress);
-      else await exportPptx(payload, languages, name, onProgress);
+      // The PDF library is a large part of the bundle; load it only when exporting.
+      const { exportPdf } = await import('../export/exporters');
+      const full = await loadSlides(slots);
+      await exportPdf(scope === 'readings' ? onlyReadings(full) : full, languagesFor(slots), name, onProgress);
       setStatus('done');
     } catch (e) {
       setStatus('idle');
@@ -52,34 +64,36 @@ export const ExportDialog: React.FC<Props> = ({ t, onClose, payload, languages }
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div onClick={status === 'running' ? undefined : onClose} style={{ position: 'absolute', inset: 0, background: 'rgb(0 0 0 / 0.5)' }} />
-      <div style={{ position: 'relative', width: '100%', maxWidth: 440, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, boxShadow: '0 30px 80px rgb(0 0 0 / 0.5)', animation: 'fadeup .2s ease', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 22px', borderBottom: '1px solid var(--border)' }}>
+      <div style={{ position: 'relative', width: '100%', maxWidth: 440, maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, boxShadow: '0 30px 80px rgb(0 0 0 / 0.5)', animation: 'fadeup .2s ease', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '18px 22px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Download size={18} color="var(--accent)" />
-            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0, color: 'var(--text)' }}>{t.exportTitle}</h2>
+            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0, color: 'var(--text)' }}>{t.exportTip}</h2>
           </div>
           <button className="ic" onClick={onClose} style={iconBtn}><Close /></button>
         </div>
 
         {status === 'idle' && (
           <>
-            <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {FORMATS.map(key => {
-                const on = fmt === key;
+            <div style={{ minHeight: 0, overflowY: 'auto', padding: '18px 22px' }}><div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {([['all', t.allSlides, payload.slides.length], ['readings', t.readingsOnly, readings.slides.length]] as const).filter(([key]) => key === 'all' || !isKidan).map(([key, label, count]) => {
+                const on = scope === key;
+                const off = key === 'readings' && !hasReadings;
                 return (
-                  <div key={key} onClick={() => setFmt(key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 14px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--elevated)' : 'transparent' }}>
-                    <span style={{ width: 18, height: 18, borderRadius: '50%', flexShrink: 0, border: `2px solid ${on ? 'var(--accent)' : 'var(--border2)'}`, background: on ? 'var(--accent)' : 'transparent', boxShadow: on ? 'inset 0 0 0 3px var(--surface)' : 'none' }} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{key === 'pdf' ? 'PDF' : 'PowerPoint'}</div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{key === 'pdf' ? t.pdfSub(payload.slides.length) : t.pptxSub}</div>
-                    </div>
-                  </div>
+                  <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 14px', borderRadius: 10, border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--elevated)' : 'transparent', cursor: off ? 'not-allowed' : 'pointer', opacity: off ? 0.4 : 1 }}>
+                    <input type="radio" name="pdf-scope" checked={on} disabled={off} onChange={() => setScope(key)} style={{ width: 16, height: 16, margin: 0, accentColor: 'var(--accent)' }} />
+                    <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{label}</span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t.pdfSub(count)}</span>
+                  </label>
                 );
               })}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '14px 22px', borderTop: '1px solid var(--border)' }}>
+              <h3 style={{ fontSize: 14, fontWeight: 600, margin: '10px 0 0', color: 'var(--text)' }}>{t.slideLangs}</h3>
+              <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>{t.langSub(capacity)}</p>
+              <LanguagePicker uiLang={uiLang} languages={payload.languages} activeSlots={slots} toggle={toggle} capacity={capacity} selectStyle={select(isDark)} />
+            </div></div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, gap: 10, padding: '14px 22px', borderTop: '1px solid var(--border)' }}>
               <button className="outline-btn" onClick={onClose} style={btnOutline}>{t.cancel}</button>
-              <button className="accent-btn" onClick={run} style={btnAccent}><Download size={16} /> {t.download}</button>
+              <button className="accent-btn" onClick={run} disabled={!slots.length} style={{ ...btnAccent, opacity: slots.length ? 1 : 0.5 }}><Download size={16} /> {t.download}</button>
             </div>
           </>
         )}

@@ -46,6 +46,9 @@ cp apps/api/.env.example apps/api/.env
 | `ADMIN_EMAIL`    | `admin@church.org`            | Admin login email (`/admin/login`)                     |
 | `ADMIN_PASSWORD` | `changeme`                    | Admin login password — change in production            |
 | `JWT_SECRET`     | `dev-insecure-secret-change-me` | Secret used to sign admin JWTs — change in production |
+| `RESEND_API_KEY` | none                          | Resend key for password reset emails; without it they are off |
+| `EMAIL_FROM`     | `Kidase <noreply@kidase.org>` | Sender of those emails                                 |
+| `SITE_URL`       | `http://localhost:5174` (production: `https://kidase.org`) | Web app address used in reset links |
 
 `.env` is gitignored; only `.env.example` is committed.
 
@@ -119,15 +122,19 @@ After seeding, try the endpoints below in `/docs`.
 | `GET /api/v1/presentations`                           | Picker catalog: `{ id, name, type, slideCount, langs, languages }`  |
 | `GET /api/v1/presentations/:id`                       | Viewer config meta (languages, template, default config)            |
 | `GET /api/v1/presentations/:id/render?date=&mehella=` | Resolved, display-ready slides + readings + context for a date      |
+| `GET /api/v1/readings?date=` or `?from=&to=`          | Gitsawe readings with verse text in every language, one day or a range (max 400 days) |
+| `GET /api/v1/languages`                               | Languages that carry verse text, named in their own script           |
 | `POST /api/v1/admin/login`                            | Sign in (email+password) → JWT bearer token                         |
 | `GET /api/v1/admin/backup` *(auth)*                   | Download a full `.kidase` backup of all collections                 |
 | `POST /api/v1/admin/restore` *(auth)*                 | Restore a `.kidase` backup (replaces all data, bumps cache version) |
+| `/api/v1/church/*`                                    | Church accounts: `signup`, `login`, `session` (renew, sign out), `me`, `profile`, `account`, `forgot`, `reset`, `delete`, `ping` |
+| `/api/v1/admin/churches` *(auth)*                     | Churches and their use of the app; disable, reset link, delete |
 
 **Render query params:** `date` = `YYYY-MM-DD` (defaults to today); `mehella` =
 `1`/`true` for the Mehella variant.
 
 **Admin auth:** `POST /admin/login` with `{ "email", "password" }` (env
-`ADMIN_EMAIL`/`ADMIN_PASSWORD`) returns `{ token }`. Send it as
+`ADMIN_EMAIL`/`ADMIN_PASSWORD`) returns `{ token }`, valid for 30 days or until `ADMIN_PASSWORD` changes. Send it as
 `Authorization: Bearer <token>` on `/admin/*`. In `/docs`, use the "Authorize"
 button to set the bearer token. Backup/restore follow the desktop strategy
 (dump every table / replace-all on restore) and reuse the `.kidase` importer.

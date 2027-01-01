@@ -3,7 +3,7 @@ import { Slide } from '@kidase/shared/domain/entities/Slide';
 import { Template, TemplateDefinition, EnabledLanguage, templateLanguages } from '@kidase/shared/domain/entities/Template';
 import { Variable } from '@kidase/shared/domain/entities/Variable';
 import { OrderedLanguage, LangSlot, firstText } from '@kidase/shared/domain/entities/Presentation';
-import { placeholderService } from '@kidase/shared';
+import { placeholderService, TITLE_SLIDE_ID, buildTitleSlideInfo, addTitleSlidePptx, withReadingSlides, withReadingReference } from '@kidase/shared';
 import { computeFontScale } from '@kidase/shared/domain/formatting';
 
 /** Template font sizes are designed for this resolution */
@@ -26,6 +26,18 @@ function colorToHex6(color: string): string {
 /** Extract first font family from a CSS font stack */
 function cleanFontFamily(fontFamily: string): string {
   return fontFamily.split(',')[0].trim().replace(/['"]/g, '');
+}
+
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+/**
+ * Arabic text needs a font with Arabic letters, and the template fonts (Ethiopic) have none.
+ * Arial has them on both Windows and macOS, so the file opens the same everywhere.
+ */
+const ARABIC_FONT = 'Arial';
+
+/** Font for a piece of text: the template's, or the Arabic one when the text is Arabic. */
+function fontFor(text: string, fontFamily: string): string {
+  return ARABIC.test(text) ? ARABIC_FONT : cleanFontFamily(fontFamily);
 }
 
 /** Map alignment strings to pptxgenjs values */
@@ -61,6 +73,11 @@ export class PptxExportService {
       const slideVariables = variablesMap?.get(slide.id) || variables;
       const slideLanguages = languagesMap?.get(slide.id) || languages;
 
+      if (slide.id === TITLE_SLIDE_ID) {
+        const info = withReadingSlides(buildTitleSlideInfo(meta, slide.titleJson?.Lang1 ?? ''), slides);
+        addTitleSlidePptx(pptx.addSlide(), slideTemplate.definitionJson, info);
+        continue;
+      }
       this.addSlide(pptx, slide, slideTemplate, slideVariables, slideLanguages, meta ?? undefined);
     }
 
@@ -183,6 +200,9 @@ export class PptxExportService {
         if (!text) continue;
 
         const adjustedFontSize = pxToPoints(langDef.fontSize) * fontScale;
+        // Arabic reads right to left, so its paragraphs start on the right unless centred.
+        const rtl = ARABIC.test(text);
+        const align = mapAlignment(langDef.alignment);
 
         pptxSlide.addText(text, {
           x: marginLeft,
@@ -190,9 +210,10 @@ export class PptxExportService {
           w: contentWidth,
           h: perLangHeight,
           fontSize: adjustedFontSize,
-          fontFace: cleanFontFamily(langDef.fontFamily),
+          fontFace: fontFor(text, langDef.fontFamily),
           color: colorToHex6(langDef.color),
-          align: mapAlignment(langDef.alignment),
+          align: rtl && align === 'left' ? 'right' : align,
+          ...(rtl && { rtlMode: true, lang: 'ar-SA' }),
           lineSpacingMultiple: langDef.lineHeight,
           shrinkText: true,
           valign: 'middle',
@@ -226,15 +247,15 @@ export class PptxExportService {
     const { title: footerTitle, text: footerText } = slide.footerJson;
 
     const processedFooterTitle = footerTitle
-      ? placeholderService.replaceInTitle(footerTitle, variables, meta)
+      ? withReadingReference(placeholderService.replaceInTitle(footerTitle, variables, meta), enabledLanguages)
       : null;
     const processedFooterText = footerText
-      ? placeholderService.replaceInBlock(footerText, variables, meta)
+      ? withReadingReference(placeholderService.replaceInBlock(footerText, variables, meta), enabledLanguages)
       : null;
 
     if (!processedFooterTitle && !processedFooterText) return;
 
-    const footerFontSize = pxToPoints(def.title.fontSize) * fontScale * 0.6;
+    const footerFontSize = pxToPoints(def.title.fontSize) * fontScale;
     const runs: PptxGenJS.TextProps[] = [];
     let hasContent = false;
 
@@ -258,8 +279,8 @@ export class PptxExportService {
             text: titlePart + (textPart ? ': ' : ''),
             options: {
               fontSize: footerFontSize,
-              fontFace: cleanFontFamily(langDef.fontFamily),
-              color: colorToHex6(langDef.color),
+              fontFace: fontFor(titlePart, langDef.fontFamily),
+              color: colorToHex6(def.title.color),
               bold: true,
             },
           });
@@ -270,7 +291,7 @@ export class PptxExportService {
             text: textPart,
             options: {
               fontSize: footerFontSize,
-              fontFace: cleanFontFamily(langDef.fontFamily),
+              fontFace: fontFor(textPart, langDef.fontFamily),
               color: colorToHex6(langDef.color),
             },
           });
