@@ -69,7 +69,7 @@ async function settingsCall<T>(token: string, body?: SiteSettingsChange): Promis
     method: body ? 'PATCH' : 'GET', headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body),
   });
   if (res.status === 401) throw new Error('Session expired, sign in again.');
-  if (!res.ok) throw new Error(body ? `The settings could not be saved (${res.status}).` : `The settings could not be loaded (${res.status}).`);
+  if (!res.ok) throw new Error(body ? `Could not save (${res.status}). Try again.` : `Could not load the settings (${res.status}).`);
   return res.json();
 }
 export const fetchSiteSettings = (token: string) => settingsCall<SiteSettingsPage>(token);

@@ -3,7 +3,7 @@ import { field } from '../theme';
 import * as I from '../icons';
 import { downloadBackup, restoreBackup, fetchLineOverlaps, LineOverlap } from '../admin/adminApi';
 import { AdminChurches } from './AdminChurches';
-import { AdminWebsite } from './AdminWebsite';
+import { AdminSlides } from './AdminSlides';
 
 interface Props {
   token: string;
@@ -22,11 +22,11 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, on
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'backing' | 'restoring' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
-  const [tab, setTab] = useState<'churches' | 'website' | 'data'>('churches');
+  const [tab, setTab] = useState<'churches' | 'slides' | 'data'>('churches');
   const unsaved = useRef(false);
   const onUnsaved = useCallback((v: boolean) => { unsaved.current = v; }, []);
   /** Goes on only if there is nothing to lose, or the admin agrees to lose it. */
-  const leave = (go: () => void) => { if (!unsaved.current || window.confirm('Your website settings are not saved. Leave without saving?')) go(); };
+  const leave = (go: () => void) => { if (!unsaved.current || window.confirm('Leave without saving your slide settings?')) go(); };
 
   const doBackup = async () => {
     setStatus('backing'); setMessage('');
@@ -64,7 +64,7 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, on
       <div className="admin-body" style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <aside style={{ width: 230, flexShrink: 0, borderRight: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', padding: '18px 14px' }}>
           <button onClick={() => leave(() => setTab('churches'))} aria-current={tab === 'churches' ? 'page' : undefined} style={tabBtn(tab === 'churches')}><I.Users /> Churches</button>
-          <button onClick={() => setTab('website')} aria-current={tab === 'website' ? 'page' : undefined} style={tabBtn(tab === 'website')}><I.Gear /> Website</button>
+          <button onClick={() => setTab('slides')} aria-current={tab === 'slides' ? 'page' : undefined} style={tabBtn(tab === 'slides')}><I.Gear /> Slide settings</button>
           <button onClick={() => leave(() => setTab('data'))} aria-current={tab === 'data' ? 'page' : undefined} style={tabBtn(tab === 'data')}><I.Database /> Data &amp; backup</button>
           <div style={{ flex: 1 }} />
           <button onClick={() => leave(onSignOut)} style={{ width: '100%', height: 36, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><I.LogOut /> Sign out</button>
@@ -72,7 +72,7 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, on
 
         <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
           <div className="admin-page" style={{ maxWidth: tab === 'data' ? 620 : 860, margin: '0 auto', padding: '34px 34px 90px' }}>
-            {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} isDark={isDark} /> : tab === 'website' ? <AdminWebsite token={token} onSignOut={onExpired} onSaved={onSettingsSaved} onUnsaved={onUnsaved} isDark={isDark} /> : (<>
+            {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} isDark={isDark} /> : tab === 'slides' ? <AdminSlides token={token} onSignOut={onExpired} onSaved={onSettingsSaved} onUnsaved={onUnsaved} isDark={isDark} /> : (<>
             <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Data &amp; backup</h1>
             <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Backups hold all content, including templates, variables and rules, but no church accounts.</p>
 

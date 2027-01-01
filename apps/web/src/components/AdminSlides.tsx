@@ -22,7 +22,7 @@ function changes<T extends object>(before: T, now: T): Partial<T> | undefined {
   return diff.length ? Object.fromEntries(diff) as Partial<T> : undefined;
 }
 
-export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, onUnsaved, isDark }) => {
+export const AdminSlides: React.FC<Props> = ({ token, onSignOut, onSaved, onUnsaved, isDark }) => {
   const [page, setPage] = useState<SiteSettingsPage | null>(null);
   const [draft, setDraft] = useState<SiteSettings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,8 +58,8 @@ export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, onUns
 
   return (
     <>
-      <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Website</h1>
-      <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 560 }}>How slides look on the website, in full screen and in its PDFs. The desktop app is not affected, and publishing from it keeps these settings.</p>
+      <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Slide settings</h1>
+      <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 560 }}>For kidase.org and its PDFs. The desktop app keeps its own colors and languages.</p>
       {error && <div role="alert" style={{ marginBottom: 16, padding: '12px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: 'var(--text)', fontSize: 13 }}>{error}</div>}
       {!draft || !page ? (error ? <button className="outline-btn" onClick={load} style={btn}>Retry</button> : <p style={{ fontSize: 13.5, color: 'var(--muted)' }}>Loading…</p>) : (
         // Locked while saving, since the answer replaces the form.
@@ -68,13 +68,13 @@ export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, onUns
           <ServiceCard title="Kidan · ኪዳን" sample={page.samples.kidan} value={draft.kidan} onChange={kidan => change({ kidan })} isDark={isDark}>
             <button role="switch" aria-checked={draft.showKidan} onClick={() => change({ showKidan: !draft.showKidan })} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', marginTop: 20, padding: 0, border: 'none', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
               <span style={switchTrack(draft.showKidan)}><span style={switchKnob(draft.showKidan)} /></span>
-              <span><span style={{ ...label, margin: 0 }}>Show on the website</span><span style={hint}>When off, the Kidan and its switch in the top bar are hidden.</span></span>
+              <span style={{ ...label, margin: 0 }}>Show Kidan on kidase.org</span>
             </button>
           </ServiceCard>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'sticky', bottom: 0, padding: '14px 0', background: 'var(--bg)' }}>
             <button onClick={save} disabled={!changed || busy} style={{ height: 42, padding: '0 26px', borderRadius: 9, border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 14, fontWeight: 600, cursor: changed && !busy ? 'pointer' : 'default', opacity: changed && !busy ? 1 : 0.45 }}>{busy ? 'Saving…' : 'Save'}</button>
             <span role="status" style={{ fontSize: 13, color: 'var(--text2)', display: 'flex', alignItems: 'center', gap: 7 }}>
-              {changed ? 'Not saved yet' : saved ? <><I.Check size={16} color="#10b981" /> Saved. Visitors see it when they next open or refresh the page.</> : ''}
+              {changed ? 'Unsaved changes' : saved ? <><I.Check size={16} color="#10b981" /> Saved</> : ''}
             </span>
           </div>
         </fieldset>
@@ -105,30 +105,30 @@ const ServiceCard: React.FC<React.PropsWithChildren<{ title: string; sample: Ser
   return (
     <section style={{ ...sectionCard, padding: 24, marginBottom: 20 }}>
       <h2 style={{ fontSize: 16, fontWeight: 600, margin: '0 0 16px', color: 'var(--text)' }}>{title}</h2>
-      {!sample || !definition ? <p style={{ ...hint, margin: 0 }}>Nothing is published yet.</p> : (
+      {!sample || !definition ? <p style={{ ...hint, margin: 0 }}>Not published yet</p> : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
           <div style={{ flex: '1 1 300px', minWidth: 0 }}>
             <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border2)' }}>
               <Stage><WebSlideRenderer definition={definition} languages={languages} block={sample.block ?? {}} title={null} footer={null} /></Stage>
             </div>
-            {weak.length > 0 && <p role="status" style={{ fontSize: 13, color: 'var(--text)', margin: '10px 0 0', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--warning)' }}>Hard to read on this colour: {weak.join(', ')}. Try a darker one.</p>}
+            {weak.length > 0 && <p role="status" style={{ fontSize: 13, color: 'var(--text)', margin: '10px 0 0', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--warning)' }}>Hard to read: {weak.join(', ')}. Pick a darker color.</p>}
           </div>
           <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-            <span style={label}>Slide background</span>
+            <span style={label}>Background</span>
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <input type="color" aria-label={`${title}: slide background`} value={color} onChange={e => onChange({ ...value, background: e.target.value.toUpperCase() })} style={{ width: 52, height: 36, padding: 2, borderRadius: 8, border: '1px solid var(--border2)', background: 'transparent', cursor: 'pointer' }} />
+              <input type="color" aria-label={`${title}: background`} value={color} onChange={e => onChange({ ...value, background: e.target.value.toUpperCase() })} style={{ width: 52, height: 36, padding: 2, borderRadius: 8, border: '1px solid var(--border2)', background: 'transparent', cursor: 'pointer' }} />
               {PRESETS.map(([name, c]) => (
                 <button key={c} title={name} aria-label={name} aria-pressed={color.toUpperCase() === c} onClick={() => onChange({ ...value, background: c })} style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid var(--border2)', outline: color.toUpperCase() === c ? '2px solid var(--accent)' : 'none', outlineOffset: 2, background: c, cursor: 'pointer' }} />
               ))}
             </div>
             <div style={{ ...hint, margin: '8px 0 20px' }}>{value.background
-              ? <button onClick={() => onChange({ ...value, background: null })} style={linkBtn}>Use the template colour ({own})</button>
-              : `From the template (${own})`}</div>
+              ? <button onClick={() => onChange({ ...value, background: null })} style={linkBtn}>Reset to desktop color</button>
+              : 'Same as desktop'}</div>
             <span style={label}>Starting languages</span>
             <LanguagePicker uiLang="en" languages={available} activeSlots={slots} toggle={toggle} capacity={sample.capacity} selectStyle={select(isDark)} />
             <div style={{ ...hint, marginTop: 8 }}>{value.languages.length
-              ? <button onClick={() => onChange({ ...value, languages: [] })} style={linkBtn}>Use the languages set in desktop</button>
-              : 'As set in desktop.'} Visitors who pick their own keep them.</div>
+              ? <button onClick={() => onChange({ ...value, languages: [] })} style={linkBtn}>Reset to desktop languages</button>
+              : 'Same as desktop'}</div>
           </div>
         </div>
       )}
