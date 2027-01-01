@@ -12,15 +12,8 @@ updates:
       - dependency-name: react-dom
       # The mobile app needs the newer TypeScript of its Expo SDK; a group update puts every app on one version.
       - dependency-name: typescript
-      # Follows the Node version the server runs.
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-      # Major upgrades of the build tools are done by hand, since they need config changes.
-      - dependency-name: vite
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@vitejs/plugin-react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: vitest
+      # Major versions are updated by hand, since green checks do not show a wrong date or slide layout. Security updates still come.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       # The Expo SDK pins these; they move with "npx expo install --fix".
       - dependency-name: react-native
