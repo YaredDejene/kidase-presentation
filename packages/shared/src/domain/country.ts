@@ -48,6 +48,11 @@ const NAME_LOCALES: Partial<Record<LangSlot, string>> = {
   Lang1: 'am', Lang2: 'am', Lang3: 'am', Lang7: 'sv', Lang9: 'sw', Lang10: 'fr', Lang11: 'ar', Lang12: 'de', Lang13: 'it',
   Lang14: 'no', Lang15: 'es', Lang16: 'nl', Lang17: 'fi', Lang18: 'da',
 };
+/** Countries churches know by a shorter name than the official one. */
+const COMMON_NAMES: Record<string, Record<string, string>> = { US: { en: 'America', am: 'አሜሪካ', ti: 'ኣሜሪካ' } };
+/** A country's name as the prayers say it, from its ISO 3166 code. */
+export const prayerCountryName = (code: string, locale: string): string =>
+  COMMON_NAMES[code]?.[locale] ?? new Intl.DisplayNames([locale, 'en'], { type: 'region' }).of(code) ?? code;
 const COMMAS: Record<string, string> = { am: '፣ ', ar: '، ' };
 
 /** The countries named in the prayers followed by one more (an ISO 3166 code), e.g. "Ethiopia, Eritrea, Rwanda". */
@@ -55,8 +60,7 @@ export function countryNamesWith(country: Country, extra: string): LangText {
   const own = (country === 'both' ? ['et', 'er'] as const : [country]).map(c => COUNTRY_VARIABLES[c]['@COUNTRY_NAME']);
   return Object.fromEntries(LANG_SLOTS.filter(slot => own[0][slot]).map(slot => {
     const locale = NAME_LOCALES[slot] ?? 'en';
-    const name = new Intl.DisplayNames([locale, 'en'], { type: 'region' }).of(extra) ?? extra;
-    return [slot, [...own.map(o => o[slot]), name].join(COMMAS[locale] ?? ', ')];
+    return [slot, [...own.map(o => o[slot]), prayerCountryName(extra, locale)].join(COMMAS[locale] ?? ', ')];
   }));
 }
 

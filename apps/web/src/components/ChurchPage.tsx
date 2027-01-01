@@ -4,7 +4,7 @@ import { COUNTRIES, COUNTRY_VARIABLES, cleanNames, type ChurchProfile, type Coun
 import { field, select } from '../theme';
 import { T, UiLang, langName } from '../i18n';
 import { CHURCH_T } from '../church/strings';
-import { countries, dioceses } from '../church/places';
+import { countries, dioceses, prayerCountries } from '../church/places';
 import * as api from '../church/churchApi';
 import type { Church, ChurchSession, LoginNames } from '../church/churchApi';
 import * as I from '../icons';
@@ -16,8 +16,10 @@ interface Props {
   onAdmin: (token: string) => void;
   /** Token of a password reset link the page was opened with. */
   resetToken: string | null;
-  /** A new session after signing in, up or saving; null after signing out. */
+  /** A new session after signing in, up or saving; null after deleting the profile. */
   onSession: (s: ChurchSession | null) => void;
+  /** Also ends an admin session in this browser. */
+  onSignOut: () => void;
   /** The server no longer accepts the session. */
   onSessionEnded: () => void;
   sessionEnded: boolean;
@@ -43,7 +45,7 @@ const small: React.CSSProperties = { ...outline, width: 34, height: 34, padding:
 const pair: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 16 };
 const EMPTY: ChurchProfile = { churchName: '', country: '', city: '', prayerCountry: 'et', languages: [] };
 
-export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmin, resetToken, onSession, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
+export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmin, resetToken, onSession, onSignOut, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
   const t = CHURCH_T[uiLang];
   const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'signin');
   const session = askSignIn ? null : stored;
@@ -58,7 +60,7 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
       <main style={{ maxWidth: 620, margin: '0 auto', padding: '20px 16px 100px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
           <button className="outline-btn" onClick={onBack} style={outline}><I.ChevronLeft size={15} /> {t.back}</button>
-          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); setCreated(false); onSession(null); }} style={outline}><I.LogOut /> {t.signOut}</button>}
+          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); setCreated(false); onSignOut(); }} style={outline}><I.LogOut /> {t.signOut}</button>}
         </div>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : mode === 'signup' ? t.newHere : mode === 'forgot' ? t.forgotTitle : t.resetTitle}</h1>
         {mode === 'reset'
@@ -297,6 +299,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
   const t = CHURCH_T[uiLang];
   const id = useId();
   const countryList = useMemo(() => countries(uiLang), [uiLang]);
+  const extraList = useMemo(() => prayerCountries(uiLang), [uiLang]);
   const set = (patch: Partial<ChurchProfile>) => setProfile({ ...profile, ...patch });
   type TextKey = 'churchName' | 'churchNameEn' | 'archbishop' | 'archbishopEn' | 'patriarch' | 'patriarchEn' | 'priest' | 'priestEn' | 'city' | 'diocese';
   const bind = (key: TextKey) => ({ value: profile[key] ?? '', onChange: (v: string) => set({ [key]: v }), isDark, note: (profile[key]?.length ?? 0) >= MAX_TEXT ? t.full(MAX_TEXT) : undefined });
@@ -355,7 +358,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
           <label htmlFor={`${id}-extra`} style={selLabel}>{t.extraCountry}</label>
           <select id={`${id}-extra`} value={profile.extraCountry ?? ''} onChange={e => set({ extraCountry: e.target.value || undefined })} style={sel}>
             <option value="">{t.none}</option>
-            {countryList.filter(c => c.code !== 'ET' && c.code !== 'ER').map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+            {extraList.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
         </div>
       </div>

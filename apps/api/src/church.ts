@@ -14,6 +14,8 @@ export interface ChurchDoc {
   phone?: string;
   username?: string;
   passwordHash: string;
+  /** Earlier passwords, newest last. The reset flow refuses them. */
+  oldPasswordHashes?: string[];
   /** Raised to end every open session (password change or reset, disable). */
   sessionVersion: number;
   disabled: boolean;
@@ -55,6 +57,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const [salt, key] = stored.split(':').map(h => Buffer.from(h, 'hex'));
   return timingSafeEqual(await derive(password, salt), key);
 }
+/** How many earlier passwords are remembered next to the current one. */
+const OLD_PASSWORDS = 4;
+const rememberPassword = (hash: string) => ({ oldPasswordHashes: { $each: [hash], $slice: -OLD_PASSWORDS } });
 /** Checked when the account does not exist, so the answer takes as long as a wrong password. */
 const NO_ACCOUNT_HASH = `${'00'.repeat(16)}:${'00'.repeat(KEY_LEN)}`;
 
@@ -106,6 +111,9 @@ const bodyLimit = 32 * 1024;
 const limited = (max: number, timeWindow: string) => ({ rateLimit: { max, timeWindow } });
 
 const MINUTE = 60_000;
+/** Counted from the last visit, since every visit renews it. */
+const SESSION_DAYS = 90;
+const COOKIE = 'kidase_church';
 /** Viewers ping every 5 minutes; a longer stretch means the computer slept in between and is not counted. */
 const MAX_PING_SECONDS = 6 * 60;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -125,17 +133,27 @@ export interface ChurchOptions {
 export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOptions): Promise<void> {
   const col = churches(opts.db);
   const fail = (reply: FastifyReply, status: number, error: string) => reply.code(status).send({ error });
-  const session = (c: ChurchDoc) => ({
-    token: app.jwt.sign({ sub: c._id, role: 'church', v: c.sessionVersion }, { expiresIn: '90d' }),
-    church: publicChurch(c),
-  });
+  const setCookie = (reply: FastifyReply, token: string, days: number) =>
+    reply.header('Set-Cookie', `${COOKIE}=${token}; Path=/api/v1/church/session; Max-Age=${days * 86_400}; HttpOnly; Secure; SameSite=Strict`);
+  /** Signs a church in. The cookie is a second copy of the token, for browsers that clear the page's own storage (Safari does after a week). */
+  const session = (reply: FastifyReply, c: ChurchDoc, current?: string) => {
+    const token = current ?? app.jwt.sign({ sub: c._id, role: 'church', v: c.sessionVersion }, { expiresIn: `${SESSION_DAYS}d` });
+    setCookie(reply, token, SESSION_DAYS);
+    return { token, church: publicChurch(c) };
+  };
+
+  type Claims = { sub: string; role: string; v: number; iat: number };
+  /** The church these claims belong to, unless its sessions have ended. */
+  async function churchOf(claims: Claims | null): Promise<ChurchDoc | null> {
+    const church = claims?.role === 'church' ? await col.findOne({ _id: claims.sub }) : null;
+    return church && !church.disabled && church.sessionVersion === claims?.v ? church : null;
+  }
 
   /** The signed-in church, or null after answering 401. */
   async function currentChurch(req: FastifyRequest, reply: FastifyReply): Promise<ChurchDoc | null> {
     // Only a bad token means signed out; a database error must stay a 500, or viewers would drop a valid session.
-    const claims = await req.jwtVerify<{ sub: string; role: string; v: number }>().catch(() => null);
-    const church = claims?.role === 'church' ? await col.findOne({ _id: claims.sub }) : null;
-    if (church && !church.disabled && church.sessionVersion === claims?.v) return church;
+    const church = await churchOf(await req.jwtVerify<Claims>().catch(() => null));
+    if (church) return church;
     fail(reply, 401, 'unauthorized');
     return null;
   }
@@ -156,7 +174,7 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
       sessionVersion: 1, disabled: false, createdAt: new Date(), profile: trimProfile(req.body.profile),
     };
     try { await col.insertOne(church); } catch (e) { return fail(reply, 409, takenCode(e)); }
-    return reply.code(201).send(session(church));
+    return reply.code(201).send(session(reply, church));
   });
 
   app.post<{ Body: { login: string; password: string } }>('/api/v1/church/login', {
@@ -172,10 +190,29 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
     const ok = await verifyPassword(req.body.password, church?.passwordHash ?? NO_ACCOUNT_HASH);
     if (!church || !ok) return fail(reply, 401, 'bad_credentials');
     if (church.disabled) return fail(reply, 403, 'disabled');
-    return session(church);
+    return session(reply, church);
   });
 
   const secured = { tags: ['church'], security: [{ bearerAuth: [] }] };
+
+  app.post('/api/v1/church/session', {
+    bodyLimit, schema: { ...secured, summary: 'Renew the session, so a church in use stays signed in; without a bearer token the cookie counts, and 204 means neither is there' },
+  }, async (req, reply) => {
+    const bearer = req.headers.authorization?.replace(/^Bearer /, '');
+    const token = bearer ?? new RegExp(`(?:^|; )${COOKIE}=([^;]+)`).exec(req.headers.cookie ?? '')?.[1];
+    let claims: Claims | null = null;
+    try { claims = token ? app.jwt.verify<Claims>(token) : null; } catch { /* expired or not ours */ }
+    const church = await churchOf(claims);
+    // A token of today is handed back as it is, so open tabs keep sharing one.
+    if (church) return session(reply, church, claims!.iat * 1000 > Date.now() - 24 * 60 * MINUTE ? token : undefined);
+    if (bearer) return fail(reply, 401, 'unauthorized');
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/v1/church/session', { schema: { tags: ['church'], summary: 'Sign out: forget the cookie' } }, async (_req, reply) => {
+    setCookie(reply, '', 0);
+    return reply.code(204).send();
+  });
 
   app.get('/api/v1/church/me', { schema: { ...secured, summary: 'The signed-in church' } }, async (req, reply) => {
     const church = await currentChurch(req, reply);
@@ -210,10 +247,11 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
       const updated = await col.findOneAndUpdate({ _id: church._id, sessionVersion: church.sessionVersion }, {
         $set: { ...login, ...(newPassword && { passwordHash: await hashPassword(newPassword) }) },
         $inc: { sessionVersion: newPassword ? 1 : 0 },
+        ...(newPassword && { $push: rememberPassword(church.passwordHash) }),
         // An open reset link may sit in the mailbox that was just replaced.
         $unset: Object.fromEntries([...removed, 'resets', 'resetMailedAt'].map(k => [k, ''])),
       }, { returnDocument: 'after' });
-      return updated ? session(updated) : fail(reply, 401, 'unauthorized');
+      return updated ? session(reply, updated) : fail(reply, 401, 'unauthorized');
     } catch (e) { return fail(reply, 409, takenCode(e)); }
   });
 
@@ -274,16 +312,21 @@ export async function registerChurchRoutes(app: FastifyInstance, opts: ChurchOpt
   app.post<{ Body: { token: string; password: string } }>('/api/v1/church/reset', {
     bodyLimit, config: limited(10, '1 minute'),
     schema: {
-      tags: ['church'], summary: 'Choose a new password with a reset link; ends every open session',
+      tags: ['church'], summary: 'Choose a new password with a reset link, not one used before; ends every open session',
       body: { type: 'object', required: ['token', 'password'], properties: { token: text(100), password } },
     },
   }, async (req, reply) => {
-    const church = await col.findOneAndUpdate(
-      { resets: { $elemMatch: { hash: sha256(req.body.token), expiresAt: { $gt: new Date() } } }, disabled: false },
-      { $set: { passwordHash: await hashPassword(req.body.password) }, $inc: { sessionVersion: 1 }, $unset: { resets: '', resetMailedAt: '' } },
-      { returnDocument: 'after' },
-    );
-    return church ? session(church) : fail(reply, 400, 'invalid_link');
+    const byLink = { resets: { $elemMatch: { hash: sha256(req.body.token), expiresAt: { $gt: new Date() } } }, disabled: false };
+    const before = await col.findOne(byLink);
+    if (!before) return fail(reply, 400, 'invalid_link');
+    const used = await Promise.all([before.passwordHash, ...before.oldPasswordHashes ?? []].map(h => verifyPassword(req.body.password, h)));
+    // The link stays valid, so another password can be tried right away.
+    if (used.includes(true)) return fail(reply, 400, 'password_used');
+    const church = await col.findOneAndUpdate(byLink, {
+      $set: { passwordHash: await hashPassword(req.body.password) }, $inc: { sessionVersion: 1 },
+      $push: rememberPassword(before.passwordHash), $unset: { resets: '', resetMailedAt: '' },
+    }, { returnDocument: 'after' });
+    return church ? session(reply, church) : fail(reply, 400, 'invalid_link');
   });
 
   // ---- Usage ----

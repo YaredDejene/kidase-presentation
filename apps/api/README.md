@@ -127,14 +127,14 @@ After seeding, try the endpoints below in `/docs`.
 | `POST /api/v1/admin/login`                            | Sign in (email+password) → JWT bearer token                         |
 | `GET /api/v1/admin/backup` *(auth)*                   | Download a full `.kidase` backup of all collections                 |
 | `POST /api/v1/admin/restore` *(auth)*                 | Restore a `.kidase` backup (replaces all data, bumps cache version) |
-| `/api/v1/church/*`                                    | Church accounts: `signup`, `login`, `me`, `profile`, `account`, `forgot`, `reset`, `delete`, `ping` |
+| `/api/v1/church/*`                                    | Church accounts: `signup`, `login`, `session` (renew, sign out), `me`, `profile`, `account`, `forgot`, `reset`, `delete`, `ping` |
 | `/api/v1/admin/churches` *(auth)*                     | Churches and their use of the app; disable, reset link, delete |
 
 **Render query params:** `date` = `YYYY-MM-DD` (defaults to today); `mehella` =
 `1`/`true` for the Mehella variant.
 
 **Admin auth:** `POST /admin/login` with `{ "email", "password" }` (env
-`ADMIN_EMAIL`/`ADMIN_PASSWORD`) returns `{ token }`. Send it as
+`ADMIN_EMAIL`/`ADMIN_PASSWORD`) returns `{ token }`, valid for 30 days or until `ADMIN_PASSWORD` changes. Send it as
 `Authorization: Bearer <token>` on `/admin/*`. In `/docs`, use the "Authorize"
 button to set the bearer token. Backup/restore follow the desktop strategy
 (dump every table / replace-all on restore) and reuse the `.kidase` importer.

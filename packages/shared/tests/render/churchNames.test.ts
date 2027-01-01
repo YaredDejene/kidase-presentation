@@ -67,11 +67,13 @@ describe('fillChurchNames', () => {
 
   it('names the priest and one more country', async () => {
     const kept = await service().render({ ...args, country: 'et', keepNames: true, keepExtras: true });
-    const end = (country: 'et' | 'er' | 'both', slot: 'Lang2' | 'Lang4' | 'Lang7') =>
-      fillChurchNames(kept.slides, country, { ...profile, priest: 'ቀሲስ ዮሐንስ', priestEn: 'Fr John', extraCountry: 'SE' })[0].block[slot];
+    const end = (country: 'et' | 'er' | 'both', slot: 'Lang2' | 'Lang4' | 'Lang7', extraCountry = 'SE') =>
+      fillChurchNames(kept.slides, country, { ...profile, priest: 'ቀሲስ ዮሐንስ', priestEn: 'Fr John', extraCountry })[0].block[slot];
     expect(end('et', 'Lang2')).toMatch(/, ኢትዮጵያ፣ ስዊድን, ቀሲስ ዮሐንስ$/);
     expect(end('er', 'Lang4')).toMatch(/, Eritrea, Sweden, Fr John$/);
     expect(end('both', 'Lang4')).toMatch(/, Ethiopia, Eritrea, Sweden, Fr John$/);
     expect(end('both', 'Lang7')).toMatch(/, Etiopien, Eritrea, Sverige, Fr John$/);
+    expect(end('et', 'Lang2', 'US')).toMatch(/, ኢትዮጵያ፣ አሜሪካ, /);
+    expect(end('et', 'Lang4', 'US')).toMatch(/, Ethiopia, America, /);
   });
 });
