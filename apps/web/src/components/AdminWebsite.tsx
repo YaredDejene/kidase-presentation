@@ -31,7 +31,8 @@ export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, onUns
 
   const fail = (e: unknown) => { const m = (e as Error).message; setError(m); if (/sign in/i.test(m)) onSignOut(); };
   const load = () => { setError(''); fetchSiteSettings(token).then(p => { setPage(p); setDraft(p.settings); }).catch(fail); };
-  useEffect(load, [token]);
+  // A new token (signed in again in another tab) must not replace what is being edited.
+  useEffect(() => { if (!page) load(); }, [token]);
 
   const change = (part: Partial<SiteSettings>) => { setSaved(false); setDraft(d => d && { ...d, ...part }); };
   const save = async () => {
@@ -61,7 +62,8 @@ export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, onUns
       <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 560 }}>How slides look on the website, in full screen and in its PDFs. The desktop app is not affected, and publishing from it keeps these settings.</p>
       {error && <div role="alert" style={{ marginBottom: 16, padding: '12px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: 'var(--text)', fontSize: 13 }}>{error}</div>}
       {!draft || !page ? (error ? <button className="outline-btn" onClick={load} style={btn}>Retry</button> : <p style={{ fontSize: 13.5, color: 'var(--muted)' }}>Loading…</p>) : (
-        <>
+        // Locked while saving, since the answer replaces the form.
+        <fieldset disabled={busy} style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
           <ServiceCard title="Kidase · ቅዳሴ" sample={page.samples.kidase} value={draft.kidase} onChange={kidase => change({ kidase })} isDark={isDark} />
           <ServiceCard title="Kidan · ኪዳን" sample={page.samples.kidan} value={draft.kidan} onChange={kidan => change({ kidan })} isDark={isDark}>
             <button role="switch" aria-checked={draft.showKidan} onClick={() => change({ showKidan: !draft.showKidan })} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', marginTop: 20, padding: 0, border: 'none', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
@@ -75,7 +77,7 @@ export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, onUns
               {changed ? 'Not saved yet' : saved ? <><I.Check size={16} color="#10b981" /> Saved. Visitors see it when they next open or refresh the page.</> : ''}
             </span>
           </div>
-        </>
+        </fieldset>
       )}
     </>
   );

@@ -117,8 +117,8 @@ if (KIDAN) {
 const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-');
 const COUNTRY_WORD: Record<Country, string> = { et: 'ethiopia', er: 'eritrea', both: 'ethiopia-eritrea' };
 
-interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; languages?: LangSlot[]; kidanLangs?: LangSlot[]; kidaseColor?: string; kidanColor?: string }
-interface Session { day: string; presentation?: string; slide: number; date?: string; line?: string; readings?: Record<string, number> }
+interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; kidaseLangs?: LangSlot[]; kidanLangs?: LangSlot[]; kidaseColor?: string; kidanColor?: string }
+interface Session { day: string; /** From a share link, so a refresh keeps them. */ languages?: LangSlot[]; presentation?: string; slide: number; date?: string; line?: string; readings?: Record<string, number> }
 function readJson<T>(store: Storage, key: string): T | null {
   try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; }
 }
@@ -133,7 +133,14 @@ const PICKED = !LINK.date && SESSION?.date === START_DATE ? SESSION : null;
 
 /** The signed-in church as this browser last saw it. Its settings come after a share link and before the browser's own. */
 const CHURCH = loadSession();
-const START_LANGUAGES = (CHURCH ? CHURCH.church.profile.languages : KIDAN ? PREFS.kidanLangs : PREFS.languages) ?? [];
+/** Where the languages on screen come from. Only picked ones are saved as the visitor's own; "default" follows the website's. */
+type LangSource = 'link' | 'church' | 'picked' | 'default';
+const [START_SOURCE, START_LANGUAGES] = ((): [LangSource, LangSlot[]] => {
+  const own = CHURCH ? CHURCH.church.profile.languages : (KIDAN ? PREFS.kidanLangs : PREFS.kidaseLangs) ?? [];
+  if (LINK.languages) return ['link', own];
+  if (SESSION?.languages?.length) return ['link', SESSION.languages];
+  return [!own.length ? 'default' : CHURCH ? 'church' : 'picked', own];
+})();
 /** The slide colour seen last, so the bars have it before the slides arrive. */
 const START_COLOR = KIDAN ? PREFS.kidanColor ?? '#0B1D3A' : PREFS.kidaseColor;
 /** Token of a password reset link, taken out of the address bar at once. */
@@ -178,8 +185,10 @@ export const App: React.FC = () => {
   const [line, setLine] = useState(LINK.line ?? PICKED?.line ?? '');
   const readingsParam = Object.entries(readingChoice).filter(([, n]) => n > 0).map(([k, n]) => `${k}:${n}`).join(',');
   const [activeSlots, setActiveSlots] = useState<LangSlot[]>(START_LANGUAGES);
-  /** Only a choice is remembered; without one, every visit starts with the website's current languages. */
-  const [langsChosen, setLangsChosen] = useState(START_LANGUAGES.length > 0 || !!LINK.languages);
+  const [langSource, setLangSource] = useState<LangSource>(START_SOURCE);
+  // Read by the render effect, which should not run again when it changes.
+  const langSourceRef = useRef(langSource);
+  langSourceRef.current = langSource;
   const pendingSlide = useRef<number>(LINK.slide ?? SESSION?.slide ?? 0);
   // Language names from a share link, resolved against the payload once it arrives.
   const pendingLanguages = useRef<string[] | undefined>(LINK.languages);
@@ -200,7 +209,7 @@ export const App: React.FC = () => {
   /** Raised by the Retry button to load again. */
   const [attempt, setAttempt] = useState(0);
   /** Website settings were saved in Admin. The slides reload on leaving it: hiding the Kidan from /kidan goes to another page. */
-  const settingsSaved = useRef(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
 
   const [railOpen, setRailOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
   const [configOpen, setConfigOpen] = useState(false);
@@ -215,11 +224,11 @@ export const App: React.FC = () => {
   const fullscreen = apiFullscreen || manualFullscreen;
   const [screen, setScreen] = useState<'viewer' | 'admin' | 'church' | 'signin'>(RESET_TOKEN ? 'church' : 'viewer');
   useEffect(() => {
-    if (screen !== 'viewer' || !settingsSaved.current) return;
-    settingsSaved.current = false;
+    if (screen !== 'viewer' || !settingsSaved) return;
+    setSettingsSaved(false);
     quietReload.current = true;
     setAttempt(n => n + 1);
-  }, [screen]);
+  }, [screen, settingsSaved]);
   const [adminToken, setAdminToken] = useState<string | null>(storedAdminToken);
   const updateToken = useCallback((tk: string | null) => {
     setAdminToken(tk);
@@ -279,7 +288,7 @@ export const App: React.FC = () => {
         const cap = languageCapacity(payload);
         const linked = pendingLanguages.current?.map(n => payload.languages.find(l => langSlug(l.name) === n)?.slot).filter((s): s is LangSlot => !!s);
         pendingLanguages.current = undefined;
-        setActiveSlots(prev => { const kept = (linked?.length ? linked : prev).filter(s => avail.includes(s)).slice(0, cap); return kept.length ? kept : defaults.slice(0, cap); });
+        setActiveSlots(prev => { const kept = (linked?.length ? linked : langSourceRef.current === 'default' ? [] : prev).filter(s => avail.includes(s)).slice(0, cap); return kept.length ? kept : defaults.slice(0, cap); });
         setLoading(false);
         if (payload.slides.length >= payload.totalSlides) return;
         // Wait until the first slide is painted (two frames, so React has committed and the browser
@@ -363,7 +372,7 @@ export const App: React.FC = () => {
 
   const capacity = render ? languageCapacity(render) : 0;
   const toggleLang = (slot: LangSlot) => {
-    setLangsChosen(true);
+    setLangSource('picked');
     setActiveSlots(prev => (prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev));
   };
   const languagesFor = useCallback((slots: LangSlot[]) => {
@@ -402,7 +411,7 @@ export const App: React.FC = () => {
     if (now.prayerCountry !== old?.prayerCountry && !(silent && LINK.country)) setCountry(now.prayerCountry);
     if (now.languages.join() !== old?.languages.join() && !(silent && LINK.languages)) {
       // An empty list goes back to the presentation's own selection.
-      setLangsChosen(now.languages.length > 0);
+      setLangSource(now.languages.length ? 'church' : 'default');
       setActiveSlots(payload ? (now.languages.length ? now.languages : defaultSlots(payload)).slice(0, capacity) : now.languages);
       if (!payload) setLangsParam(now.languages.join(',') || 'default');
     }
@@ -479,16 +488,16 @@ export const App: React.FC = () => {
   }, [churchToken]);
 
   useEffect(() => {
-    const languages = langsChosen ? activeSlots : undefined;
-    const own: Prefs = KIDAN ? { kidanLangs: languages, kidanColor: slideColor } : { mehella: isMehella, languages, kidaseColor: slideColor };
+    const own: Prefs = KIDAN ? { kidanColor: slideColor } : { mehella: isMehella, kidaseColor: slideColor };
+    if (langSource === 'picked') own[KIDAN ? 'kidanLangs' : 'kidaseLangs'] = activeSlots;
     // Read again, since the other service may be open in another tab.
     const prefs: Prefs = { ...readJson<Prefs>(localStorage, 'kidase_prefs'), ui: uiLang, theme, country, ...own };
     try { localStorage.setItem('kidase_prefs', JSON.stringify(prefs)); } catch { /* ignore */ }
-  }, [uiLang, theme, country, isMehella, activeSlots, langsChosen, slideColor]);
+  }, [uiLang, theme, country, isMehella, activeSlots, langSource, slideColor]);
   useEffect(() => {
-    const session: Session = { day: todayIso(), presentation: selectedId, slide: slideIndex, date: gregDate, line, readings: readingChoice };
+    const session: Session = { day: todayIso(), languages: langSource === 'link' ? activeSlots : undefined, presentation: selectedId, slide: slideIndex, date: gregDate, line, readings: readingChoice };
     try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); sessionStorage.setItem('kidase_date', JSON.stringify({ day: todayIso(), date: gregDate })); } catch { /* ignore */ }
-  }, [selectedId, gregDate, slideIndex, line, readingChoice]);
+  }, [selectedId, gregDate, slideIndex, line, readingChoice, activeSlots, langSource]);
 
   // Built on demand for "Copy share link"; the address bar itself stays clean.
   const shareUrl = useMemo(() => {
@@ -825,7 +834,7 @@ export const App: React.FC = () => {
       )}
       {screen === 'admin' && adminToken && (
         <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
-          onSettingsSaved={() => { settingsSaved.current = true; }}
+          onSettingsSaved={() => setSettingsSaved(true)}
           onSignOut={() => { updateToken(null); setScreen('viewer'); }}
           onExpired={() => {
             // Signed in again in another tab: carry on with that token.
