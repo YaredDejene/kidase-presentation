@@ -2,19 +2,44 @@ import type { CSSProperties } from 'react';
 
 export type ThemeName = 'dark' | 'light';
 
-/** Exact palettes from the design mock; Kidan swaps the neutrals for navy and, in light mode, the crimson for blue. */
-export function themeVars(theme: ThemeName, kidan = false): CSSProperties {
-  return { ...baseVars(theme), ...(kidan ? KIDAN_VARS[theme] : {}) };
+type Rgb = [number, number, number];
+const rgb = (hex: string): Rgb => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const hex = (c: Rgb) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+/** `share` of the way from one colour to another. */
+const mix = (c: Rgb, to: Rgb, share: number) => hex(c.map((v, i) => v + (to[i] - v) * share) as Rgb);
+/** The same hue with its strongest channel at `peak`. */
+const scaled = (c: Rgb, peak: number) => c.map(v => (v * peak) / Math.max(...c)) as Rgb;
+const luminance = (color: string) => {
+  const [r, g, b] = rgb(color).map(v => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** WCAG contrast of two "#RRGGBB" colours, from 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
 }
 
-const KIDAN_VARS: Record<ThemeName, CSSProperties> = {
-  light: { ['--accent' as string]: '#1E4A8A', ['--accent-hover' as string]: '#163868' } as CSSProperties,
-  // Panels stay a shade darker than the navy slides (#0B1D3A), so thumbnails stand out.
-  dark: {
-    ['--bg' as string]: '#050E1F', ['--surface' as string]: '#081529', ['--surface2' as string]: '#0C1C36', ['--elevated' as string]: '#142A4F',
-    ['--border' as string]: '#1B3358', ['--border2' as string]: '#2C4A78', ['--text2' as string]: '#B6C2D6', ['--muted' as string]: '#8C9BB5',
-  } as CSSProperties,
-};
+/** The app's palette, tinted to go with coloured slides. Black and grey slides keep the neutral one. */
+export function themeVars(theme: ThemeName, slideBackground?: string): CSSProperties {
+  return { ...baseVars(theme), ...tint(theme, slideBackground) };
+}
+
+function tint(theme: ThemeName, background?: string): CSSProperties {
+  if (!background || !/^#[0-9a-f]{6}$/i.test(background)) return {};
+  const color = rgb(background);
+  if (Math.max(...color) - Math.min(...color) < 12) return {};
+  const black: Rgb = [0, 0, 0], white: Rgb = [255, 255, 255];
+  if (theme === 'light') {
+    const accent = scaled(color, 120); // dark enough for white text on any hue
+    return { ['--accent' as string]: hex(accent), ['--accent-hover' as string]: mix(accent, black, 0.25) } as CSSProperties;
+  }
+  // Panels stay a shade darker than the slides, so thumbnails stand out, and dark whatever colour is chosen.
+  const base = scaled(color, Math.min(58, Math.max(...color)));
+  return {
+    ['--bg' as string]: mix(base, black, 0.5), ['--surface' as string]: mix(base, black, 0.28), ['--surface2' as string]: hex(base), ['--elevated' as string]: mix(base, white, 0.09),
+    ['--border' as string]: mix(base, white, 0.13), ['--border2' as string]: mix(base, white, 0.24), ['--text2' as string]: mix(base, white, 0.72), ['--muted' as string]: mix(base, white, 0.56),
+  } as CSSProperties;
+}
 
 function baseVars(theme: ThemeName): CSSProperties {
   if (theme === 'light') {

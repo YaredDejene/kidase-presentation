@@ -117,7 +117,7 @@ if (KIDAN) {
 const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-');
 const COUNTRY_WORD: Record<Country, string> = { et: 'ethiopia', er: 'eritrea', both: 'ethiopia-eritrea' };
 
-interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; languages?: LangSlot[]; kidanLanguages?: LangSlot[] }
+interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; languages?: LangSlot[]; kidanLangs?: LangSlot[]; kidaseColor?: string; kidanColor?: string }
 interface Session { day: string; presentation?: string; slide: number; date?: string; line?: string; readings?: Record<string, number> }
 function readJson<T>(store: Storage, key: string): T | null {
   try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; }
@@ -133,7 +133,9 @@ const PICKED = !LINK.date && SESSION?.date === START_DATE ? SESSION : null;
 
 /** The signed-in church as this browser last saw it. Its settings come after a share link and before the browser's own. */
 const CHURCH = loadSession();
-const START_LANGUAGES = (CHURCH ? CHURCH.church.profile.languages : (KIDAN && PREFS.kidanLanguages) || PREFS.languages) ?? [];
+const START_LANGUAGES = (CHURCH ? CHURCH.church.profile.languages : KIDAN ? PREFS.kidanLangs : PREFS.languages) ?? [];
+/** The slide colour seen last, so the bars have it before the slides arrive. */
+const START_COLOR = KIDAN ? PREFS.kidanColor ?? '#0B1D3A' : PREFS.kidaseColor;
 /** Token of a password reset link, taken out of the address bar at once. */
 function takeResetToken(): string | null {
   const token = /^#reset=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
@@ -176,6 +178,8 @@ export const App: React.FC = () => {
   const [line, setLine] = useState(LINK.line ?? PICKED?.line ?? '');
   const readingsParam = Object.entries(readingChoice).filter(([, n]) => n > 0).map(([k, n]) => `${k}:${n}`).join(',');
   const [activeSlots, setActiveSlots] = useState<LangSlot[]>(START_LANGUAGES);
+  /** Only a choice is remembered; without one, every visit starts with the website's current languages. */
+  const [langsChosen, setLangsChosen] = useState(START_LANGUAGES.length > 0 || !!LINK.languages);
   const pendingSlide = useRef<number>(LINK.slide ?? SESSION?.slide ?? 0);
   // Language names from a share link, resolved against the payload once it arrives.
   const pendingLanguages = useRef<string[] | undefined>(LINK.languages);
@@ -292,6 +296,7 @@ export const App: React.FC = () => {
   }, [render, activeSlots, langsParam]);
 
   const slideCount = render?.totalSlides ?? 0;
+  const slideColor = render ? Object.values(render.templates)[0]?.background.color : START_COLOR;
   // False for the moment between the first batch and the full deck arriving.
   const complete = !!render && render.slides.length >= render.totalSlides;
   const next = useCallback(() => setSlideIndex(i => Math.min(i + 1, Math.max(slideCount - 1, 0))), [slideCount]);
@@ -349,8 +354,10 @@ export const App: React.FC = () => {
   }, [screen, helpOpen, configOpen, exportOpen, infoOpen, accountOpen, fullscreen, error, next, prev, toggleFullscreen, exitProjection]);
 
   const capacity = render ? languageCapacity(render) : 0;
-  const toggleLang = (slot: LangSlot) => setActiveSlots(prev =>
-    prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev);
+  const toggleLang = (slot: LangSlot) => {
+    setLangsChosen(true);
+    setActiveSlots(prev => (prev.includes(slot) ? prev.filter(s => s !== slot) : prev.length < capacity ? [...prev, slot] : prev));
+  };
   const languagesFor = useCallback((slots: LangSlot[]) => {
     const shown = (render?.languages ?? []).filter(l => slots.includes(l.slot));
     if (!profile?.languages.length) return shown;
@@ -387,6 +394,7 @@ export const App: React.FC = () => {
     if (now.prayerCountry !== old?.prayerCountry && !(silent && LINK.country)) setCountry(now.prayerCountry);
     if (now.languages.join() !== old?.languages.join() && !(silent && LINK.languages)) {
       // An empty list goes back to the presentation's own selection.
+      setLangsChosen(now.languages.length > 0);
       setActiveSlots(payload ? (now.languages.length ? now.languages : defaultSlots(payload)).slice(0, capacity) : now.languages);
       if (!payload) setLangsParam(now.languages.join(',') || 'default');
     }
@@ -463,11 +471,12 @@ export const App: React.FC = () => {
   }, [churchToken]);
 
   useEffect(() => {
-    const own: Prefs = KIDAN ? { kidanLanguages: activeSlots } : { mehella: isMehella, languages: activeSlots };
+    const languages = langsChosen ? activeSlots : undefined;
+    const own: Prefs = KIDAN ? { kidanLangs: languages, kidanColor: slideColor } : { mehella: isMehella, languages, kidaseColor: slideColor };
     // Read again, since the other service may be open in another tab.
     const prefs: Prefs = { ...readJson<Prefs>(localStorage, 'kidase_prefs'), ui: uiLang, theme, country, ...own };
     try { localStorage.setItem('kidase_prefs', JSON.stringify(prefs)); } catch { /* ignore */ }
-  }, [uiLang, theme, country, isMehella, activeSlots]);
+  }, [uiLang, theme, country, isMehella, activeSlots, langsChosen, slideColor]);
   useEffect(() => {
     const session: Session = { day: todayIso(), presentation: selectedId, slide: slideIndex, date: gregDate, line, readings: readingChoice };
     try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); sessionStorage.setItem('kidase_date', JSON.stringify({ day: todayIso(), date: gregDate })); } catch { /* ignore */ }
@@ -498,7 +507,7 @@ export const App: React.FC = () => {
   const definition = current ? render?.templates[current.templateId] : undefined;
   const pageLabel = slideCount ? `${slideIndex + 1} / ${slideCount}` : '';
 
-  const rootStyle: React.CSSProperties = { background: 'var(--bg)', color: 'var(--text)', fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif', ...themeVars(theme, KIDAN) };
+  const rootStyle: React.CSSProperties = { background: 'var(--bg)', color: 'var(--text)', fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif', ...themeVars(theme, slideColor) };
 
   const slideStage = (slide: NonNullable<typeof current>, def: NonNullable<typeof definition>) => (
     <Stage>
@@ -808,6 +817,7 @@ export const App: React.FC = () => {
       )}
       {screen === 'admin' && adminToken && (
         <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
+          onSettingsSaved={() => { quietReload.current = true; setAttempt(n => n + 1); }}
           onSignOut={() => { updateToken(null); setScreen('viewer'); }}
           onExpired={() => {
             // Signed in again in another tab: carry on with that token.
