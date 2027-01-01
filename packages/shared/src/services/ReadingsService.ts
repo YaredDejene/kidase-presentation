@@ -160,8 +160,10 @@ export class ReadingsService {
 
   /** Languages that have verse text, by the primary presentation's language map; Ge'ez excluded. */
   async getLanguages(): Promise<ReadingLanguage[]> {
-    const kidases = (await this.repos.presentation.getAll()).filter(p => !isStandaloneService(p.type));
-    const primary = kidases.find(p => p.isPrimary) ?? kidases[0];
+    const marked = await this.repos.presentation.getPrimary();
+    const primary = marked && !isStandaloneService(marked.type)
+      ? marked
+      : (await this.repos.presentation.getAll()).find(p => !isStandaloneService(p.type));
     const map = primary?.languageMap ?? {};
     return LANG_SLOTS.filter(slot => slot !== 'Lang1' && map[slot]).map(slot => {
       const name = map[slot]!;

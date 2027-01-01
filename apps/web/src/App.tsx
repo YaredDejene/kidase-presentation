@@ -118,7 +118,7 @@ const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-'
 const COUNTRY_WORD: Record<Country, string> = { et: 'ethiopia', er: 'eritrea', both: 'ethiopia-eritrea' };
 
 interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; languages?: LangSlot[]; kidanLanguages?: LangSlot[] }
-interface Session { day: string; presentation?: string; slide: number }
+interface Session { day: string; presentation?: string; slide: number; date?: string; line?: string; readings?: Record<string, number> }
 function readJson<T>(store: Storage, key: string): T | null {
   try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; }
 }
@@ -127,7 +127,9 @@ const readToday = <S extends { day: string }>(key: string): S | null => { const 
 // The services share the date; each keeps its own place and slide languages.
 const SESSION_KEY = KIDAN ? 'kidan_session' : 'kidase_session';
 const SESSION = readToday<Session>(SESSION_KEY);
-const SESSION_DATE = readToday<{ day: string; date: string }>('kidase_date')?.date;
+const START_DATE = LINK.date ?? readToday<{ day: string; date: string }>('kidase_date')?.date ?? todayIso();
+// The gitsawe option and readings picked for a date belong to that date only; a share link brings its own.
+const PICKED = !LINK.date && SESSION?.date === START_DATE ? SESSION : null;
 
 /** The signed-in church as this browser last saw it. Its settings come after a share link and before the browser's own. */
 const CHURCH = loadSession();
@@ -165,13 +167,13 @@ export const App: React.FC = () => {
   // The remembered liturgy is only used once the list confirms it still exists (data reloads change ids).
   const [selectedId, setSelectedId] = useState<string>('');
   const wantedId = useRef<string | undefined>(LINK.presentation ?? SESSION?.presentation);
-  const [gregDate, setGregDate] = useState<string>(LINK.date ?? SESSION_DATE ?? todayIso());
+  const [gregDate, setGregDate] = useState<string>(START_DATE);
   const [isMehella, setIsMehella] = useState(!KIDAN && (LINK.mehella ?? PREFS.mehella ?? false));
   const [country, setCountry] = useState<Country>(LINK.country ?? CHURCH?.church.profile.prayerCountry ?? PREFS.country ?? 'et');
   // Picked alternatives for readings that list more than one; a new date starts from the first of each.
-  const [readingChoice, setReadingChoice] = useState<Record<string, number>>(LINK.readings ?? {});
+  const [readingChoice, setReadingChoice] = useState<Record<string, number>>(LINK.readings ?? PICKED?.readings ?? {});
   // Another gitsawe line matching the date, by lineId; empty means the highest-priority one.
-  const [line, setLine] = useState(LINK.line ?? '');
+  const [line, setLine] = useState(LINK.line ?? PICKED?.line ?? '');
   const readingsParam = Object.entries(readingChoice).filter(([, n]) => n > 0).map(([k, n]) => `${k}:${n}`).join(',');
   const [activeSlots, setActiveSlots] = useState<LangSlot[]>(START_LANGUAGES);
   const pendingSlide = useRef<number>(LINK.slide ?? SESSION?.slide ?? 0);
@@ -467,9 +469,9 @@ export const App: React.FC = () => {
     try { localStorage.setItem('kidase_prefs', JSON.stringify(prefs)); } catch { /* ignore */ }
   }, [uiLang, theme, country, isMehella, activeSlots]);
   useEffect(() => {
-    const session: Session = { day: todayIso(), presentation: selectedId, slide: slideIndex };
+    const session: Session = { day: todayIso(), presentation: selectedId, slide: slideIndex, date: gregDate, line, readings: readingChoice };
     try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); sessionStorage.setItem('kidase_date', JSON.stringify({ day: todayIso(), date: gregDate })); } catch { /* ignore */ }
-  }, [selectedId, gregDate, slideIndex]);
+  }, [selectedId, gregDate, slideIndex, line, readingChoice]);
 
   // Built on demand for "Copy share link"; the address bar itself stays clean.
   const shareUrl = useMemo(() => {

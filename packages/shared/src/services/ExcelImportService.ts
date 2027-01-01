@@ -1,5 +1,5 @@
 import type { WorkBook, WorkSheet } from 'xlsx';
-import { Presentation, LanguageMap, LANG_SLOTS, langField, type LangSlot, type LangText } from '../domain/entities/Presentation';
+import { Presentation, LanguageMap, LANG_SLOTS, langField, isStandaloneService, type LangSlot, type LangText } from '../domain/entities/Presentation';
 import { Slide, SlideBlock, SlideTitle, SlideFooter } from '../domain/entities/Slide';
 import { Variable } from '../domain/entities/Variable';
 import { Gitsawe } from '../domain/entities/Gitsawe';
@@ -216,7 +216,8 @@ export class ExcelImportService {
       type: metadata.presentationType,
       templateId: resolvedTemplateId,
       languageMap: languageMap,
-      isPrimary: metadata.isPrimary,
+      // The primary is the Kidase the apps open with.
+      isPrimary: metadata.isPrimary && !isStandaloneService(metadata.presentationType),
       isActive: false,
     };
 
