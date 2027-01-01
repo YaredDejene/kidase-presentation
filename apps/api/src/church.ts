@@ -111,8 +111,8 @@ const bodyLimit = 32 * 1024;
 const limited = (max: number, timeWindow: string) => ({ rateLimit: { max, timeWindow } });
 
 const MINUTE = 60_000;
-/** Counted from the last visit, since every visit renews it. Browsers keep no cookie longer. */
-const SESSION_DAYS = 400;
+/** Counted from the last visit, since every visit renews it. */
+const SESSION_DAYS = 90;
 const COOKIE = 'kidase_church';
 /** Viewers ping every 5 minutes; a longer stretch means the computer slept in between and is not counted. */
 const MAX_PING_SECONDS = 6 * 60;

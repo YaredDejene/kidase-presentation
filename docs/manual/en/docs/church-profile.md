@@ -19,7 +19,7 @@ Write each name in Amharic and in English. Geez, Amharic and Tigrigna show the A
 
 ## Use it in church
 
-Sign in once on the church computer, and the slides use your church's names and languages. You stay signed in until you sign out, as long as you open the app at least once a year. While you are signed in, we record the days and minutes you use the app.
+Sign in once on the church computer, and the slides use your church's names and languages. You stay signed in until you sign out, as long as you open the app at least once every 90 days. While you are signed in, we record the days and minutes you use the app.
 
 While you are signed in, a round badge with the first letter of your church's name takes the place of the person icon. Click it to see who is signed in, to open **Church profile** or to **Sign out**.
 

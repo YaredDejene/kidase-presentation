@@ -231,7 +231,7 @@ describe('staying signed in', () => {
     const fresh = (await renew({ authorization: `Bearer ${old}` })).json();
     expect(fresh.token).not.toBe(old);
     const { exp } = app.jwt.decode<{ exp: number }>(fresh.token)!;
-    expect(exp).toBeGreaterThan(Date.now() / 1000 + 390 * 86_400);
+    expect(exp).toBeGreaterThan(Date.now() / 1000 + 89 * 86_400);
     expect((await call('GET', '/church/me', undefined, fresh.token)).statusCode).toBe(200);
     expect((await renew({ authorization: `Bearer ${await aged(91)}` })).statusCode).toBe(401);
   });
