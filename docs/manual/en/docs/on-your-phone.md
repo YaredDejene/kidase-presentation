@@ -13,7 +13,7 @@ On a phone the buttons sit in a bar along the bottom of the screen:
 | Gear | Opens the settings |
 | **Project** | Shows the slide on the whole screen |
 | ⋯ | **About this service**, **Download PDF** and **Dark theme** |
-| Person (top right) | Opens **Sign in**, or your [church profile](church-profile.md) |
+| Person (top right) | Opens **Sign in**. Signed in, it shows your church's first letter and opens a menu with your [church profile](church-profile.md) |
 
 On a computer the same buttons sit in the top right corner.
 

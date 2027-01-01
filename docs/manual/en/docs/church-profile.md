@@ -19,8 +19,10 @@ Write each name in Amharic and in English. Geez, Amharic and Tigrigna show the A
 
 ## Use it in church
 
-Sign in once on the church computer, and the slides use your church's names and languages. While you are signed in, we record the days and minutes you use the app.
+Sign in once on the church computer, and the slides use your church's names and languages. You stay signed in until you sign out, as long as you open the app at least once a year. While you are signed in, we record the days and minutes you use the app.
 
-To change something, click the person icon, edit it and click **Save**. You can also sign out or delete the profile there.
+While you are signed in, a round badge with the first letter of your church's name takes the place of the person icon. Click it to see who is signed in, to open **Church profile** or to **Sign out**.
 
-If you forget your password, click **Forgot password?** on the sign-in page. If your profile has no email, ask the Kidase administrator.
+To change something, open **Church profile**, edit it and click **Save**. You can also delete the profile there.
+
+If you forget your password, click **Forgot password?** on the sign-in page. The new password has to be one you have not used before. If your profile has no email, ask the Kidase administrator.

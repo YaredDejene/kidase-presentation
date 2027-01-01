@@ -3,7 +3,7 @@ import compress from '@fastify/compress';
 import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import jwt from '@fastify/jwt';
 import swagger from '@fastify/swagger';
 import scalarApiReference from '@scalar/fastify-api-reference';
@@ -90,7 +90,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // Trusting it is safe only while the Hetzner firewall admits 80/443 from Cloudflare ranges alone.
     keyGenerator: req => (req.headers['cf-connecting-ip'] as string | undefined) ?? req.ip,
   });
-  await app.register(jwt, { secret: opts.jwtSecret ?? 'dev-insecure-secret-change-me' });
+  const jwtSecret = opts.jwtSecret ?? 'dev-insecure-secret-change-me';
+  await app.register(jwt, { secret: jwtSecret });
 
   // OpenAPI document (generated from route schemas) + Scalar reference/testing UI.
   await app.register(swagger, {
@@ -322,17 +323,20 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   // ---- Admin (JWT-protected) ----
+  const ADMIN_DAYS = 30;
+  /** In every admin token, so changing ADMIN_PASSWORD ends the open admin sessions. Keyed, so the token gives nothing away about the password. */
+  const adminVersion = createHmac('sha256', jwtSecret).update(adminPassword).digest('base64url').slice(0, 16);
   async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
     // Church sessions are signed with the same secret, so a valid token alone is not enough.
-    const claims = await req.jwtVerify<{ role?: string }>().catch(() => null);
-    if (claims?.role !== 'admin') return reply.code(401).send({ error: 'Unauthorized' });
+    const claims = await req.jwtVerify<{ role?: string; v?: string }>().catch(() => null);
+    if (claims?.role !== 'admin' || claims.v !== adminVersion) return reply.code(401).send({ error: 'Unauthorized' });
   }
 
   const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
   /** A token when these are the admin's credentials, otherwise null. */
   const adminLogin = (email: string, password: string): string | null =>
-    safeEqual(email, adminEmail) && safeEqual(password, adminPassword) ? app.jwt.sign({ sub: email, role: 'admin' }, { expiresIn: '1h' }) : null;
+    safeEqual(email, adminEmail) && safeEqual(password, adminPassword) ? app.jwt.sign({ sub: email, role: 'admin', v: adminVersion }, { expiresIn: `${ADMIN_DAYS}d` }) : null;
 
   app.post<{ Body: { email?: string; password?: string } }>('/api/v1/admin/login', {
     // The only credential-guessing surface: a much tighter bucket than the public routes.
@@ -345,7 +349,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const { email, password } = req.body ?? {};
     const token = adminLogin(email ?? '', password ?? '');
     if (!token) return reply.code(401).send({ error: 'Invalid credentials' });
-    return { token, tokenType: 'Bearer', expiresIn: 3600 };
+    return { token, tokenType: 'Bearer', expiresIn: ADMIN_DAYS * 86_400 };
   });
 
   app.get('/api/v1/admin/backup', {

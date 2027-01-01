@@ -4,7 +4,7 @@ import { COUNTRIES, COUNTRY_VARIABLES, cleanNames, type ChurchProfile, type Coun
 import { field, select } from '../theme';
 import { T, UiLang, langName } from '../i18n';
 import { CHURCH_T } from '../church/strings';
-import { countries, dioceses } from '../church/places';
+import { countries, dioceses, prayerCountries } from '../church/places';
 import * as api from '../church/churchApi';
 import type { Church, ChurchSession, LoginNames } from '../church/churchApi';
 import * as I from '../icons';
@@ -297,6 +297,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
   const t = CHURCH_T[uiLang];
   const id = useId();
   const countryList = useMemo(() => countries(uiLang), [uiLang]);
+  const extraList = useMemo(() => prayerCountries(uiLang), [uiLang]);
   const set = (patch: Partial<ChurchProfile>) => setProfile({ ...profile, ...patch });
   type TextKey = 'churchName' | 'churchNameEn' | 'archbishop' | 'archbishopEn' | 'patriarch' | 'patriarchEn' | 'priest' | 'priestEn' | 'city' | 'diocese';
   const bind = (key: TextKey) => ({ value: profile[key] ?? '', onChange: (v: string) => set({ [key]: v }), isDark, note: (profile[key]?.length ?? 0) >= MAX_TEXT ? t.full(MAX_TEXT) : undefined });
@@ -355,7 +356,7 @@ const ProfileFields: React.FC<Omit<Shared, 'onSession'> & { profile: ChurchProfi
           <label htmlFor={`${id}-extra`} style={selLabel}>{t.extraCountry}</label>
           <select id={`${id}-extra`} value={profile.extraCountry ?? ''} onChange={e => set({ extraCountry: e.target.value || undefined })} style={sel}>
             <option value="">{t.none}</option>
-            {countryList.filter(c => c.code !== 'ET' && c.code !== 'ER').map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+            {extraList.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
         </div>
       </div>

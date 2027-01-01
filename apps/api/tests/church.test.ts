@@ -156,6 +156,17 @@ describe('forgotten password', () => {
     expect((await reset(link)).json()).toEqual({ error: 'invalid_link' });
   });
 
+  it('refuses current and earlier passwords, and lets the same link try again', async () => {
+    const { token } = (await signup()).json();
+    await call('PUT', '/church/account', { email: 'mary@church.org', currentPassword: PASSWORD, newPassword: 'second password' }, token);
+    await forgot('mary@church.org');
+    const link = await mailed();
+    for (const used of [PASSWORD, 'second password']) expect((await reset(link, used)).json()).toEqual({ error: 'password_used' });
+    expect((await reset(link, 'third password')).statusCode).toBe(200);
+    expect((await login('mary@church.org', 'third password')).statusCode).toBe(200);
+    expect((await db.collection('churches').findOne())!.oldPasswordHashes).toHaveLength(2);
+  });
+
   it('answers the same for an unknown email and does not repeat an email right away', async () => {
     await signup();
     expect((await forgot('nobody@church.org')).json()).toEqual({ ok: true });
@@ -203,6 +214,52 @@ describe('forgotten password', () => {
     expect((await call('POST', url)).statusCode).toBe(401);
     const { link } = (await call('POST', url, undefined, await adminToken())).json();
     expect((await reset(tokenIn(link))).statusCode).toBe(200);
+  });
+});
+
+describe('staying signed in', () => {
+  const renew = (headers: object) => app.inject({ method: 'POST', url: '/api/v1/church/session', headers: { 'cf-connecting-ip': '10.9.9.9', ...headers } });
+  const aged = async (days: number) => {
+    const { _id } = (await db.collection('churches').findOne())!;
+    return app.jwt.sign({ sub: String(_id), role: 'church', v: 1, iat: Math.floor(Date.now() / 1000) - days * 86_400 }, { expiresIn: '90d' });
+  };
+
+  it('renews an older token and keeps one of today', async () => {
+    const { token } = (await signup()).json();
+    expect((await renew({ authorization: `Bearer ${token}` })).json().token).toBe(token);
+    const old = await aged(80);
+    const fresh = (await renew({ authorization: `Bearer ${old}` })).json();
+    expect(fresh.token).not.toBe(old);
+    const { exp } = app.jwt.decode<{ exp: number }>(fresh.token)!;
+    expect(exp).toBeGreaterThan(Date.now() / 1000 + 390 * 86_400);
+    expect((await call('GET', '/church/me', undefined, fresh.token)).statusCode).toBe(200);
+    expect((await renew({ authorization: `Bearer ${await aged(91)}` })).statusCode).toBe(401);
+  });
+
+  it('comes back from the cookie alone, until the password changes', async () => {
+    const res = await signup();
+    const set = String(res.headers['set-cookie']);
+    expect(set).toMatch(/HttpOnly; Secure; SameSite=Strict/);
+    const cookie = `other=1; ${set.split(';')[0]}`;
+    expect((await renew({ cookie })).json().church.username).toBe('stmary');
+    // The cookie opens nothing else.
+    expect((await app.inject({ url: '/api/v1/church/me', headers: { cookie } })).statusCode).toBe(401);
+    await call('PUT', '/church/account', { email: 'mary@church.org', currentPassword: PASSWORD, newPassword: 'another password' }, res.json().token);
+    expect((await renew({ cookie })).statusCode).toBe(204);
+    expect((await renew({})).statusCode).toBe(204);
+  });
+
+  it('forgets the cookie on sign-out', async () => {
+    expect(String((await call('DELETE', '/church/session')).headers['set-cookie'])).toMatch(/^kidase_church=;.*Max-Age=0/);
+  });
+
+  it('keeps the admin signed in until the password changes', async () => {
+    const list = (token: string) => call('GET', '/admin/churches', undefined, token);
+    const token = await adminToken();
+    const { exp, v } = app.jwt.decode<{ exp: number; v: string }>(token)!;
+    expect(exp).toBeGreaterThan(Date.now() / 1000 + 29 * 86_400);
+    expect((await list(token)).statusCode).toBe(200);
+    for (const other of [undefined, `${v}x`]) expect((await list(app.jwt.sign({ sub: ADMIN.email, role: 'admin', v: other }))).statusCode).toBe(401);
   });
 });
 

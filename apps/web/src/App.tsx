@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import type { LangSlot, Country } from '@kidase/shared';
 import { isVerseSlide, fillChurchNames, DEFAULT_LANG_COLORS } from '@kidase/shared';
 import { fetchPresentations, fetchRender, RenderPayload } from './api/client';
-import { ChurchError, fetchChurch, loadSession, ping, storeSession, type ChurchSession } from './church/churchApi';
+import { ChurchError, forgetSession, loadSession, ping, renewSession, storageCleared, storeSession, type ChurchSession } from './church/churchApi';
 import { WebSlideRenderer } from './components/WebSlideRenderer';
 import { Stage } from './components/Stage';
 import { InfoPanel, readingLabel } from './components/InfoPanel';
@@ -181,6 +181,7 @@ export const App: React.FC = () => {
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [apiFullscreen, setApiFullscreen] = useState(false);
   // Projection without the Fullscreen API (iPhone): the same overlay, inside the browser window.
   const [manualFullscreen, setManualFullscreen] = useState(false);
@@ -308,6 +309,7 @@ export const App: React.FC = () => {
       if (helpOpen) { if (e.key === 'Escape') setHelpOpen(false); return; }
       if (configOpen) { if (e.key === 'Escape') setConfigOpen(false); return; }
       if (exportOpen) { if (e.key === 'Escape') setExportOpen(false); return; }
+      if (accountOpen && e.key === 'Escape') { setAccountOpen(false); return; }
       if (infoOpen && e.key === 'Escape') { setInfoOpen(false); return; }
       // On the error screen Space belongs to the Retry button. Elsewhere it always turns the page, also with a button focused.
       if (e.key === ' ' && error && !fullscreen) return;
@@ -319,7 +321,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, helpOpen, configOpen, exportOpen, infoOpen, fullscreen, error, next, prev, toggleFullscreen, exitProjection]);
+  }, [screen, helpOpen, configOpen, exportOpen, infoOpen, accountOpen, fullscreen, error, next, prev, toggleFullscreen, exitProjection]);
 
   const capacity = render ? languageCapacity(render) : 0;
   const toggleLang = (slot: LangSlot) => setActiveSlots(prev =>
@@ -341,20 +343,23 @@ export const App: React.FC = () => {
   };
 
   const churchRef = useRef(church);
-  /** Stores a session and applies what is new in it: everything after signing in, later only the settings that changed. */
-  const updateChurch = (next: ChurchSession | null, keepLink = false) => {
+  /** Stores a session and applies what is new in it: everything after signing in, later only the settings that changed.
+   * `silent` is for renewals nobody asked for: they leave the open screen and a share link's settings alone. */
+  const updateChurch = (next: ChurchSession | null, silent = false) => {
     const before = churchRef.current?.church;
     churchRef.current = next;
     storeSession(next);
     setChurch(next);
-    setScreen(s => (s === 'signin' ? 'church' : s));
-    setSessionEnded(false);
-    setResetToken(null);
+    if (!silent) {
+      setScreen(s => (s === 'signin' ? 'church' : s));
+      setSessionEnded(false);
+      setResetToken(null);
+    }
     if (!next) return;
     const now = next.church.profile;
     const old = before?.id === next.church.id ? before.profile : undefined;
-    if (now.prayerCountry !== old?.prayerCountry && !(keepLink && LINK.country)) setCountry(now.prayerCountry);
-    if (now.languages.join() !== old?.languages.join() && !(keepLink && LINK.languages)) {
+    if (now.prayerCountry !== old?.prayerCountry && !(silent && LINK.country)) setCountry(now.prayerCountry);
+    if (now.languages.join() !== old?.languages.join() && !(silent && LINK.languages)) {
       // An empty list goes back to the presentation's own selection.
       setActiveSlots(payload ? (now.languages.length ? now.languages : defaultSlots(payload)).slice(0, capacity) : now.languages);
       if (!payload) setLangsParam(now.languages.join(',') || 'default');
@@ -367,13 +372,15 @@ export const App: React.FC = () => {
     updateChurch(null);
     setSessionEnded(true);
   };
-  /** Picks up changes made on another device. Offline, the stored profile stays. */
+  /** Keeps the church signed in and picks up changes made on another device. Offline, the stored profile stays. */
   const refreshChurch = () => {
     const asked = churchRef.current;
-    if (!asked) return;
+    if (!asked && !storageCleared()) return;
     // Skip the answer when the church signed out, or saved, before it came.
-    fetchChurch(asked.token).then(fresh => {
-      if (churchRef.current === asked && JSON.stringify(fresh) !== JSON.stringify(asked.church)) latest.current.updateChurch({ token: asked.token, church: fresh }, true);
+    renewSession(asked?.token).then(fresh => {
+      if (churchRef.current === asked && JSON.stringify(fresh) !== JSON.stringify(asked)) latest.current.updateChurch(fresh, true);
+      // Nobody to bring back: note it, unless another tab signed in meanwhile.
+      else if (!fresh && storageCleared()) storeSession(null);
     }).catch(e => { if (churchRef.current === asked && e instanceof ChurchError && e.status === 401) latest.current.endSession(); });
   };
   // The versions of the current render, for answers that arrive later.
@@ -521,10 +528,6 @@ export const App: React.FC = () => {
   const themeItem: MenuItem = { label: isDark ? t.themeLight : t.themeDark, icon: isDark ? <I.Sun /> : <I.Moon />, run: () => setTheme(v => v === 'dark' ? 'light' : 'dark') };
   // One sign-in form for churches and the admin; Admin shows up once signed in as the admin.
   const adminItems: MenuItem[] = adminToken ? [{ label: t.admin, icon: <I.Users />, run: () => setScreen('admin') }] : [];
-  // The person icon takes the accent colour while a church is signed in.
-  const accountBtn = (
-    <button className="ic" onClick={() => setScreen('church')} title={church ? t.church : t.signIn} aria-label={church ? t.church : t.signIn} style={{ ...(isMobile ? mobileBtn : iconBtn), ...(church && { color: 'var(--accent)' }) }}><I.Users size={18} /></button>
-  );
   // The manual has English and Amharic only.
   const manualItem: MenuItem = { label: t.manual, icon: <I.Help />, run: () => window.open(`/manual/${uiLang === 'am' ? 'am' : 'en'}/`, '_blank', 'noopener') };
   const desktopMoreItems: MenuItem[] = [
@@ -533,17 +536,42 @@ export const App: React.FC = () => {
     themeItem,
     ...adminItems,
   ];
-  const moreMenu = (items: MenuItem[], pos: React.CSSProperties) => moreOpen && (
+  const menu = (close: () => void, items: MenuItem[], pos: React.CSSProperties, header?: React.ReactNode) => (
     <>
-      <div onClick={() => setMoreOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 30 }} />
+      <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 30 }} />
       <div style={{ position: 'absolute', ...pos, zIndex: 31, minWidth: 220, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, boxShadow: '0 12px 40px rgb(0 0 0 / 0.4)', padding: 6, animation: 'fadeup .15s ease' }}>
+        {header}
         {items.map(item => (
-          <button key={item.label} className="row-hover" onClick={() => { setMoreOpen(false); item.run(); }} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', height: 44, padding: '0 12px', borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--text)', fontSize: 14, cursor: 'pointer', textAlign: 'left' }}>
+          <button key={item.label} className="row-hover" onClick={() => { close(); item.run(); }} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', height: 44, padding: '0 12px', borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--text)', fontSize: 14, cursor: 'pointer', textAlign: 'left' }}>
             <span style={{ color: 'var(--text2)', display: 'flex' }}>{item.icon}</span>{item.label}
           </button>
         ))}
       </div>
     </>
+  );
+  const moreMenu = (items: MenuItem[], pos: React.CSSProperties) => moreOpen && menu(() => setMoreOpen(false), items, pos);
+  // Signed out, a plain person that opens the sign-in form. Signed in, a filled badge with the church's first letter that opens a menu.
+  const account = church
+    ? { name: church.church.profile.churchName, login: church.church.username ?? church.church.email ?? church.church.phone }
+    : adminToken ? { name: t.admin, login: adminName(adminToken) } : null;
+  const accountTip = account ? account.name : t.signIn;
+  const signOut = () => { void forgetSession(); updateChurch(null); updateToken(null); };
+  const accountBtn = (
+    <div style={{ position: 'relative' }}>
+      <button className="ic" onClick={() => account ? setAccountOpen(v => !v) : setScreen('church')} title={accountTip} aria-label={accountTip} aria-expanded={account ? accountOpen : undefined} style={isMobile ? mobileBtn : iconBtn}>
+        {account ? <span aria-hidden style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--accent)', color: 'var(--on-accent)', display: 'grid', placeItems: 'center', fontFamily: ETHIOPIC, fontSize: 14, fontWeight: 700, lineHeight: 1 }}>{[...account.name][0]}</span> : <I.Users size={18} />}
+      </button>
+      {account && accountOpen && menu(() => setAccountOpen(false), [
+        ...(church ? [{ label: t.church, icon: <I.Users />, run: () => setScreen('church') }] : []),
+        ...adminItems,
+        { label: t.signOut, icon: <I.LogOut />, run: signOut },
+      ], { top: '100%', right: 0, marginTop: 6, maxWidth: 300 }, (
+        <div style={{ padding: '8px 12px 10px', marginBottom: 6, borderBottom: '1px solid var(--border)', overflowWrap: 'anywhere' }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{account.name}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 2 }}>{account.login}</div>
+        </div>
+      ))}
+    </div>
   );
   const moreItems: MenuItem[] = [
     { label: t.context, icon: <I.Info />, run: () => setInfoOpen(true) },
@@ -716,7 +744,7 @@ export const App: React.FC = () => {
       )}
 
       {(screen === 'church' || screen === 'signin') && (
-        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} askSignIn={screen === 'signin'} onAdmin={tk => { updateToken(tk); setSessionEnded(false); setScreen('admin'); }} resetToken={resetToken} sessionEnded={sessionEnded} onSession={updateChurch} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
+        <Suspense fallback={null}><ChurchPage key={resetToken ?? ''} session={church} askSignIn={screen === 'signin'} onAdmin={tk => { updateToken(tk); setSessionEnded(false); setScreen('admin'); }} resetToken={resetToken} sessionEnded={sessionEnded} onSession={s => { if (!s) void forgetSession(); updateChurch(s); }} onSessionEnded={endSession} onOpen={refreshChurch} onBack={() => { setResetToken(null); setSessionEnded(false); setScreen('viewer'); }} uiLang={uiLang} isDark={isDark} languages={render?.languages ?? []} capacity={capacity} /></Suspense>
       )}
       {screen === 'admin' && adminToken && (
         <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
@@ -726,6 +754,11 @@ export const App: React.FC = () => {
     </div>
   );
 };
+
+/** The login name inside an admin token. */
+function adminName(token: string): string {
+  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch { return ''; }
+}
 
 /** Mounts its children the first time they scroll near the viewport, so a long thumbnail rail only lays out what is visible. */
 const LazyMount: React.FC<{ children: React.ReactNode }> = ({ children }) => {

@@ -26,7 +26,10 @@ async function call<T>(method: string, path: string, body?: object, token?: stri
 export const signUp = (body: LoginNames & { password: string; profile: ChurchProfile }) => call<ChurchSession>('POST', 'signup', body);
 /** A church session, or the admin's token: both sign in with the same form. */
 export const signIn = (login: string, password: string) => call<ChurchSession | { admin: string }>('POST', 'login', { login, password });
-export const fetchChurch = (token: string) => call<Church>('GET', 'me', undefined, token);
+/** Renews the session and brings the latest profile. Without a token the browser's cookie counts; null when that is gone too. */
+export const renewSession = (token?: string) => call<ChurchSession | null>('POST', 'session', undefined, token);
+/** Clears the cookie. Offline it stays, but this browser has noted the sign-out (see storeSession). */
+export const forgetSession = () => call<unknown>('DELETE', 'session').catch(() => {});
 export const saveProfile = (token: string, profile: ChurchProfile) => call<Church>('PUT', 'profile', profile, token);
 export const saveAccount = (token: string, body: LoginNames & { currentPassword: string; newPassword?: string }) => call<ChurchSession>('PUT', 'account', body, token);
 export const deleteChurch = (token: string, password: string) => call<unknown>('POST', 'delete', { password }, token);
@@ -41,6 +44,10 @@ export const ping = (token: string, seconds: number) =>
 export function loadSession(): ChurchSession | null {
   try { return JSON.parse(localStorage.getItem(STORE) ?? 'null'); } catch { return null; }
 }
+/** Signed out is stored too, as "null", which tells it apart from storage the browser has cleared. */
 export function storeSession(s: ChurchSession | null): void {
-  try { if (s) localStorage.setItem(STORE, JSON.stringify(s)); else localStorage.removeItem(STORE); } catch { /* ignore */ }
+  try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* ignore */ }
+}
+export function storageCleared(): boolean {
+  try { return localStorage.getItem(STORE) === null; } catch { return false; }
 }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { prayerCountryName } from '@kidase/shared';
 import { CHURCH_GONE, listChurches, setChurchDisabled, makeResetLink, removeChurch, type AdminChurch } from '../admin/adminApi';
 import { T } from '../i18n';
 import { field } from '../theme';
@@ -114,7 +115,7 @@ const ChurchDetail: React.FC<{ church: AdminChurch; token: string; run: (action:
     ]],
     ['Login', [['Email', c.email], ['Phone', c.phone], ['Username', c.username]]],
     ['Slides', [
-      ['Country in the prayers', [T.en.countryNames[p.prayerCountry], p.extraCountry && regions.of(p.extraCountry)].filter(Boolean).join(', ')],
+      ['Country in the prayers', [T.en.countryNames[p.prayerCountry], p.extraCountry && prayerCountryName(p.extraCountry, 'en')].filter(Boolean).join(', ')],
       ['Patriarch', both(p.patriarch, p.patriarchEn) || 'Standard'],
       ['Languages', p.languages.length ? `${p.languages.length} chosen` : 'Standard'],
     ]],
