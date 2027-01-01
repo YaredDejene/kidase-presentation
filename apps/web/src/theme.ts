@@ -2,8 +2,21 @@ import type { CSSProperties } from 'react';
 
 export type ThemeName = 'dark' | 'light';
 
-/** Exact palettes from the design mock. */
-export function themeVars(theme: ThemeName): CSSProperties {
+/** Exact palettes from the design mock; Kidan swaps the neutrals for navy and, in light mode, the crimson for blue. */
+export function themeVars(theme: ThemeName, kidan = false): CSSProperties {
+  return { ...baseVars(theme), ...(kidan ? KIDAN_VARS[theme] : {}) };
+}
+
+const KIDAN_VARS: Record<ThemeName, CSSProperties> = {
+  light: { ['--accent' as string]: '#1E4A8A', ['--accent-hover' as string]: '#163868' } as CSSProperties,
+  // Panels stay a shade darker than the navy slides (#0B1D3A), so thumbnails stand out.
+  dark: {
+    ['--bg' as string]: '#050E1F', ['--surface' as string]: '#081529', ['--surface2' as string]: '#0C1C36', ['--elevated' as string]: '#142A4F',
+    ['--border' as string]: '#1B3358', ['--border2' as string]: '#2C4A78', ['--text2' as string]: '#B6C2D6', ['--muted' as string]: '#8C9BB5',
+  } as CSSProperties,
+};
+
+function baseVars(theme: ThemeName): CSSProperties {
   if (theme === 'light') {
     return {
       ['--bg' as string]: '#f7f7f8', ['--surface' as string]: '#ffffff', ['--surface2' as string]: '#f7f7f8', ['--elevated' as string]: '#eef0f2',

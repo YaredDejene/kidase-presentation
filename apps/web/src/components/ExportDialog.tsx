@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { toEC } from 'kenat';
-import { onlyReadings, type LangSlot, type OrderedLanguage } from '@kidase/shared';
+import { isStandaloneService, onlyReadings, type LangSlot, type OrderedLanguage } from '@kidase/shared';
 import type { RenderPayload } from '../api/client';
 import { iconBtn, select } from '../theme';
 import { Close, Download, Check } from '../icons';
@@ -39,7 +39,8 @@ export const ExportDialog: React.FC<Props> = ({ t, onClose, payload, uiLang, isD
   const [y, m, d] = greg.split('-').map(Number);
   const ec = toEC(y, m, d);
   const pad = (n: number) => String(n).padStart(2, '0');
-  const base = `kidase_${greg}_EC-${ec.year}-${pad(ec.month)}-${pad(ec.day)}`;
+  const isKidan = isStandaloneService(payload.presentation.type);
+  const base = `${isKidan ? 'kidan' : 'kidase'}_${greg}_EC-${ec.year}-${pad(ec.month)}-${pad(ec.day)}`;
 
   const run = async () => {
     const name = `${base}${scope === 'readings' ? '_readings' : ''}.pdf`;
@@ -75,7 +76,7 @@ export const ExportDialog: React.FC<Props> = ({ t, onClose, payload, uiLang, isD
         {status === 'idle' && (
           <>
             <div style={{ minHeight: 0, overflowY: 'auto', padding: '18px 22px' }}><div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {([['all', t.allSlides, payload.slides.length], ['readings', t.readingsOnly, readings.slides.length]] as const).map(([key, label, count]) => {
+              {([['all', t.allSlides, payload.slides.length], ['readings', t.readingsOnly, readings.slides.length]] as const).filter(([key]) => key === 'all' || !isKidan).map(([key, label, count]) => {
                 const on = scope === key;
                 const off = key === 'readings' && !hasReadings;
                 return (

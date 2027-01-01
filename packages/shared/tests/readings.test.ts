@@ -128,6 +128,12 @@ describe('ReadingsService', () => {
       { code: 'sv', slot: 'Lang7', name: 'Svenska' },
     ]);
   });
+
+  it('takes the languages from a Kidase even when a Kidan is marked primary', async () => {
+    const kidan = { ...presentations[0], id: 'kidan', type: 'Kidan', isPrimary: true, languageMap: { Lang1: 'Geez' } };
+    const mixed = new ReadingsService(fakeRepositories({ gitsawes, verses, rules, presentations: [kidan, ...presentations] }));
+    expect(await mixed.getLanguages()).toEqual(await service.getLanguages());
+  });
 });
 
 describe('ReadingsService.getLineOverlaps', () => {

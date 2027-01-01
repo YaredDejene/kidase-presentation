@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LangSlot, Country } from '@kidase/shared';
-import { isVerseSlide, fillChurchNames, DEFAULT_LANG_COLORS } from '@kidase/shared';
+import { isVerseSlide, isStandaloneService, fillChurchNames, DEFAULT_LANG_COLORS } from '@kidase/shared';
 import { fetchPresentations, fetchRender, RenderPayload } from './api/client';
 import { ChurchError, STORE as CHURCH_STORE, finishSignOut, forgetSession, loadSession, ping, renewSession, storageCleared, storeSession, type ChurchSession } from './church/churchApi';
 import { WebSlideRenderer } from './components/WebSlideRenderer';
@@ -8,7 +8,7 @@ import { Stage } from './components/Stage';
 import { InfoPanel, readingLabel } from './components/InfoPanel';
 import { toEC } from 'kenat';
 import { themeVars, iconBtn, ThemeName } from './theme';
-import { T, UiLang, LANG_BY_SLOT, ethDateText, langName } from './i18n';
+import { T, T_KIDAN, UiLang, LANG_BY_SLOT, ethDateText, langName } from './i18n';
 import * as I from './icons';
 
 /** Slides in the first, small render request; enough for the title slide and the thumbnails in view. */
@@ -103,20 +103,37 @@ function readLink(): Link {
 }
 const LINK = readLink();
 if (location.search) { try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ } }
+/** One viewer, two services: /kidan shows the Kidan, every other path the Kidase. The switch in the toolbar links between them. */
+const KIDAN = /^\/kidan\/?$/.test(location.pathname);
+const SERVICES = [
+  { kidan: false, href: '/', amh: 'ቅዳሴ', latin: 'KIDASE' },
+  { kidan: true, href: '/kidan', amh: 'ኪዳን', latin: 'KIDAN' },
+];
+if (KIDAN) {
+  document.title = 'Kidan Presentation · ኪዳን';
+  document.querySelector('meta[name="description"]')?.setAttribute('content', 'Free Ethiopian and Eritrean Orthodox Tewahedo Kidan (ኪዳን) slides for church projection. Download as PDF.');
+  document.querySelector('link[rel="canonical"]')?.setAttribute('href', 'https://kidase.org/kidan');
+}
 const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-');
 const COUNTRY_WORD: Record<Country, string> = { et: 'ethiopia', er: 'eritrea', both: 'ethiopia-eritrea' };
 
-interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; languages?: LangSlot[] }
-interface Session { day: string; presentation?: string; date: string; slide: number }
+interface Prefs { ui?: UiLang; theme?: ThemeName; country?: Country; mehella?: boolean; languages?: LangSlot[]; kidanLanguages?: LangSlot[] }
+interface Session { day: string; presentation?: string; slide: number; date?: string; line?: string; readings?: Record<string, number> }
 function readJson<T>(store: Storage, key: string): T | null {
   try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; }
 }
 const PREFS: Prefs = readJson<Prefs>(localStorage, 'kidase_prefs') ?? {};
-const SESSION: Session | null = (() => { const s = readJson<Session>(sessionStorage, 'kidase_session'); return s?.day === todayIso() ? s : null; })();
+const readToday = <S extends { day: string }>(key: string): S | null => { const s = readJson<S>(sessionStorage, key); return s?.day === todayIso() ? s : null; };
+// The services share the date; each keeps its own place and slide languages.
+const SESSION_KEY = KIDAN ? 'kidan_session' : 'kidase_session';
+const SESSION = readToday<Session>(SESSION_KEY);
+const START_DATE = LINK.date ?? readToday<{ day: string; date: string }>('kidase_date')?.date ?? todayIso();
+// The gitsawe option and readings picked for a date belong to that date only; a share link brings its own.
+const PICKED = !LINK.date && SESSION?.date === START_DATE ? SESSION : null;
 
 /** The signed-in church as this browser last saw it. Its settings come after a share link and before the browser's own. */
 const CHURCH = loadSession();
-const START_LANGUAGES = (CHURCH ? CHURCH.church.profile.languages : PREFS.languages) ?? [];
+const START_LANGUAGES = (CHURCH ? CHURCH.church.profile.languages : (KIDAN && PREFS.kidanLanguages) || PREFS.languages) ?? [];
 /** Token of a password reset link, taken out of the address bar at once. */
 function takeResetToken(): string | null {
   const token = /^#reset=([\w-]+)$/.exec(location.hash)?.[1] ?? null;
@@ -144,17 +161,19 @@ export const App: React.FC = () => {
   const isNarrow = useMediaQuery('(max-width: 430px)');
   const [theme, setTheme] = useState<ThemeName>(PREFS.theme ?? 'dark');
   const [uiLang, setUiLang] = useState<UiLang>(PREFS.ui ?? 'en');
+  /** The switch only shows once both services have a presentation. */
+  const [bothServices, setBothServices] = useState(false);
   const [defaultId, setDefaultId] = useState<string>('');
   // The remembered liturgy is only used once the list confirms it still exists (data reloads change ids).
   const [selectedId, setSelectedId] = useState<string>('');
   const wantedId = useRef<string | undefined>(LINK.presentation ?? SESSION?.presentation);
-  const [gregDate, setGregDate] = useState<string>(LINK.date ?? SESSION?.date ?? todayIso());
-  const [isMehella, setIsMehella] = useState(LINK.mehella ?? PREFS.mehella ?? false);
+  const [gregDate, setGregDate] = useState<string>(START_DATE);
+  const [isMehella, setIsMehella] = useState(!KIDAN && (LINK.mehella ?? PREFS.mehella ?? false));
   const [country, setCountry] = useState<Country>(LINK.country ?? CHURCH?.church.profile.prayerCountry ?? PREFS.country ?? 'et');
   // Picked alternatives for readings that list more than one; a new date starts from the first of each.
-  const [readingChoice, setReadingChoice] = useState<Record<string, number>>(LINK.readings ?? {});
+  const [readingChoice, setReadingChoice] = useState<Record<string, number>>(LINK.readings ?? PICKED?.readings ?? {});
   // Another gitsawe line matching the date, by lineId; empty means the highest-priority one.
-  const [line, setLine] = useState(LINK.line ?? '');
+  const [line, setLine] = useState(LINK.line ?? PICKED?.line ?? '');
   const readingsParam = Object.entries(readingChoice).filter(([, n]) => n > 0).map(([k, n]) => `${k}:${n}`).join(',');
   const [activeSlots, setActiveSlots] = useState<LangSlot[]>(START_LANGUAGES);
   const pendingSlide = useRef<number>(LINK.slide ?? SESSION?.slide ?? 0);
@@ -197,12 +216,16 @@ export const App: React.FC = () => {
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const t = T[uiLang];
+  const t = useMemo(() => (KIDAN ? { ...T[uiLang], ...T_KIDAN[uiLang] } : T[uiLang]), [uiLang]);
   const isDark = theme === 'dark';
   useEffect(() => { document.documentElement.lang = uiLang; }, [uiLang]);
 
   useEffect(() => {
-    fetchPresentations().then(list => {
+    fetchPresentations().then(all => {
+      const list = all.filter(p => isStandaloneService(p.type) === KIDAN);
+      // No Kidan published yet: this address shows the Kidase.
+      if (KIDAN && !list.length && all.length) { location.replace('/'); return; }
+      setBothServices(list.length > 0 && list.length < all.length);
       if (!list.length) throw new Error('No presentations');
       setDefaultId(list[0].id);
       // A restore can change the ids, so a presentation that is gone gives way to one that exists.
@@ -319,7 +342,7 @@ export const App: React.FC = () => {
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
       else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
       else if (e.key === 'Escape' && fullscreen) exitProjection();
-      else if (e.key === 'i' || e.key === 'I') setInfoOpen(v => !v);
+      else if (!KIDAN && (e.key === 'i' || e.key === 'I')) setInfoOpen(v => !v);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -440,13 +463,15 @@ export const App: React.FC = () => {
   }, [churchToken]);
 
   useEffect(() => {
-    const prefs: Prefs = { ui: uiLang, theme, country, mehella: isMehella, languages: activeSlots };
+    const own: Prefs = KIDAN ? { kidanLanguages: activeSlots } : { mehella: isMehella, languages: activeSlots };
+    // Read again, since the other service may be open in another tab.
+    const prefs: Prefs = { ...readJson<Prefs>(localStorage, 'kidase_prefs'), ui: uiLang, theme, country, ...own };
     try { localStorage.setItem('kidase_prefs', JSON.stringify(prefs)); } catch { /* ignore */ }
   }, [uiLang, theme, country, isMehella, activeSlots]);
   useEffect(() => {
-    const session: Session = { day: todayIso(), presentation: selectedId, date: gregDate, slide: slideIndex };
-    try { sessionStorage.setItem('kidase_session', JSON.stringify(session)); } catch { /* ignore */ }
-  }, [selectedId, gregDate, slideIndex]);
+    const session: Session = { day: todayIso(), presentation: selectedId, slide: slideIndex, date: gregDate, line, readings: readingChoice };
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); sessionStorage.setItem('kidase_date', JSON.stringify({ day: todayIso(), date: gregDate })); } catch { /* ignore */ }
+  }, [selectedId, gregDate, slideIndex, line, readingChoice]);
 
   // Built on demand for "Copy share link"; the address bar itself stays clean.
   const shareUrl = useMemo(() => {
@@ -473,7 +498,7 @@ export const App: React.FC = () => {
   const definition = current ? render?.templates[current.templateId] : undefined;
   const pageLabel = slideCount ? `${slideIndex + 1} / ${slideCount}` : '';
 
-  const rootStyle: React.CSSProperties = { background: 'var(--bg)', color: 'var(--text)', fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif', ...themeVars(theme) };
+  const rootStyle: React.CSSProperties = { background: 'var(--bg)', color: 'var(--text)', fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif', ...themeVars(theme, KIDAN) };
 
   const slideStage = (slide: NonNullable<typeof current>, def: NonNullable<typeof definition>) => (
     <Stage>
@@ -512,7 +537,8 @@ export const App: React.FC = () => {
             {t.lineShort} {(render.lineChoice ?? 0) + 1}/{render.lines.length}
           </button>
         )}
-        <span style={uiLang === 'en' ? undefined : { fontFamily: ETHIOPIC }}>{ethDateText(uiLang, ec)}</span><span style={{ color: 'var(--muted)' }}> · {render.context.gregorian}</span></span>
+        <span style={uiLang === 'en' ? undefined : { fontFamily: ETHIOPIC }}>{ethDateText(uiLang, ec)}</span>{/* No room for it next to the option badge on a phone. */}
+        {!(isMobile && render.lines && render.lines.length > 1) && <span style={{ color: 'var(--muted)' }}> · {render.context.gregorian}</span>}</span>
     </div>
   );
 
@@ -599,7 +625,7 @@ export const App: React.FC = () => {
     </div>
   );
   const moreItems: MenuItem[] = [
-    { label: t.context, icon: <I.Info />, run: () => setInfoOpen(true) },
+    ...(KIDAN ? [] : [{ label: t.context, icon: <I.Info />, run: () => setInfoOpen(true) }]),
     { label: t.exportTip, icon: <I.Download />, run: () => setExportOpen(true) },
     manualItem,
     themeItem,
@@ -625,13 +651,22 @@ export const App: React.FC = () => {
         )}
 
         {/* toolbar */}
-        <div style={{ minHeight: 56, display: 'flex', alignItems: 'center', gap: 10, padding: '6px 12px 6px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface)', flexShrink: 0 }}>
+        <div style={{ minHeight: 56, display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 10, padding: '6px 12px 6px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface)', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0 }}>
-            <img src={isDark ? '/mark-dark.svg' : '/mark-light.svg'} alt="" width={34} height={34} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={{ fontFamily: ETHIOPIC, fontWeight: 700, fontSize: 19, lineHeight: 1, color: 'var(--text)' }}>ቅዳሴ</span>
-              {!isMobile && <span style={{ fontSize: 9.5, fontWeight: 600, letterSpacing: '0.32em', color: 'var(--text)', opacity: 0.8, whiteSpace: 'nowrap' }}>KIDASE</span>}
-            </div>
+            {!(isMobile && bothServices) && <img src={isDark ? '/mark-dark.svg' : '/mark-light.svg'} alt="" width={34} height={34} />}
+            {bothServices ? (
+              <nav aria-label={t.service} style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}>
+                {SERVICES.map(s => {
+                  const on = s.kidan === KIDAN;
+                  return <a key={s.href} href={s.href} title={s.latin} aria-current={on ? 'page' : undefined} className={on ? undefined : 'row-hover'} style={{ height: isMobile ? 36 : 30, padding: isMobile ? '0 7px' : '0 13px', display: 'flex', alignItems: 'center', borderRadius: 7, fontFamily: ETHIOPIC, fontWeight: 700, fontSize: isMobile ? 15 : 16, lineHeight: 1, textDecoration: 'none', whiteSpace: 'nowrap', background: on ? 'var(--accent)' : undefined, color: on ? 'var(--on-accent)' : 'var(--text2)' }}>{s.amh}</a>;
+                })}
+              </nav>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <span style={{ fontFamily: ETHIOPIC, fontWeight: 700, fontSize: 19, lineHeight: 1, color: 'var(--text)' }}>{SERVICES[+KIDAN].amh}</span>
+                {!isMobile && <span style={{ fontSize: 9.5, fontWeight: 600, letterSpacing: '0.32em', color: 'var(--text)', opacity: 0.8, whiteSpace: 'nowrap' }}>{SERVICES[+KIDAN].latin}</span>}
+              </div>
+            )}
           </div>
           <div style={{ flex: 1 }} />
           {contextText}
@@ -639,7 +674,7 @@ export const App: React.FC = () => {
           {!isMobile && (
             <>
               <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 2px' }} />
-              <button className="ic" onClick={() => setInfoOpen(true)} title={`${t.context} (I)`} style={iconBtn}><I.Info /></button>
+              {!KIDAN && <button className="ic" onClick={() => setInfoOpen(true)} title={`${t.context} (I)`} style={iconBtn}><I.Info /></button>}
               <button className="ic" onClick={() => setExportOpen(true)} title={t.exportTip} style={iconBtn}><I.Download /></button>
               <button className="ic" onClick={() => setConfigOpen(true)} title={t.settingsTip} style={iconBtn}><I.Gear /></button>
               {accountBtn}
@@ -725,7 +760,7 @@ export const App: React.FC = () => {
             isDark={isDark} t={t} onClose={() => setConfigOpen(false)}
             gregDate={gregDate} onGreg={d => { setGregDate(d); setReadingChoice({}); setLine(''); }}
             languages={render?.languages ?? []} activeSlots={activeSlots} toggleLang={toggleLang} capacity={capacity}
-            isMehella={isMehella} toggleMehella={() => setIsMehella(v => !v)}
+            isMehella={isMehella} toggleMehella={KIDAN ? undefined : () => setIsMehella(v => !v)}
             readings={render?.readings ?? []}
             chooseReading={(key, i) => setReadingChoice(c => ({ ...c, [key]: i }))}
             lines={render?.lines} lineChoice={render?.lineChoice}
@@ -738,7 +773,7 @@ export const App: React.FC = () => {
         )}
         {infoOpen && <InfoPanel t={t} uiLang={uiLang} onClose={() => setInfoOpen(false)} render={render} onJump={i => { setSlideIndex(i); setInfoOpen(false); }} />}
         {exportOpen && render && complete && <ExportDialog t={t} onClose={() => setExportOpen(false)} payload={render} uiLang={uiLang} isDark={isDark} activeSlots={activeSlots} capacity={capacity} languagesFor={languagesFor} loadSlides={loadSlides} />}
-        {helpOpen && <HelpOverlay t={t} onClose={() => setHelpOpen(false)} />}
+        {helpOpen && <HelpOverlay t={t} onClose={() => setHelpOpen(false)} showInfoKey={!KIDAN} />}
       </Suspense>
 
       {/* fullscreen projection */}

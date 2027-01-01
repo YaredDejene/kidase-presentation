@@ -24,7 +24,8 @@ interface Props {
   /** Most languages the template shows at once. */
   capacity: number;
   isMehella: boolean;
-  toggleMehella: () => void;
+  /** Left out for a service without Mehella. */
+  toggleMehella?: () => void;
   readings: RenderPayload['readings'];
   /** Gitsawe lines matching the date, when more than one does. */
   lines?: RenderPayload['lines'];
@@ -131,13 +132,13 @@ export const ConfigDrawer: React.FC<Props> = (p) => {
             </select>
           </div>
 
-          <div onClick={p.toggleMehella} style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
+          {p.toggleMehella && <div onClick={p.toggleMehella} style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
             <div style={{ flex: 1 }}>
               <h3 style={h3}>{p.t.mehella}</h3>
               <p style={{ ...sub, margin: 0 }}>{p.t.mehellaSub}</p>
             </div>
             <div style={switchTrack(p.isMehella)}><span style={switchKnob(p.isMehella)} /></div>
-          </div>
+          </div>}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '16px 24px', flexShrink: 0 }}>

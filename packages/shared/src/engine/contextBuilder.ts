@@ -1,4 +1,4 @@
-import type { Presentation } from "../domain/entities/Presentation";
+import { isStandaloneService, type Presentation } from "../domain/entities/Presentation";
 import type { Slide } from "../domain/entities/Slide";
 import type { Variable } from "../domain/entities/Variable";
 import type { AppSettings } from "../domain/entities/AppSettings";
@@ -159,9 +159,10 @@ export function buildContext(args: BuildContextArgs): RuleContext {
   }).matched;
 
   // Resolve the current Gitsawe based on selection rules and priority; gitsaweLineId picks a lower-priority match.
+  // A standalone service (Kidan) has none, so the anaphora merge, readings and title slide leave it out too.
   const lineId = args.gitsaweLineId;
   const matches = getMatchingGitsawes(
-    args.gitsawes ?? [],
+    isStandaloneService(args.presentation?.type) ? [] : args.gitsawes ?? [],
     args.gitsaweRules ?? [],
     meta,
     args.listGitsaweLines ? () => false : lineId ? g => g.lineId === lineId : () => true,

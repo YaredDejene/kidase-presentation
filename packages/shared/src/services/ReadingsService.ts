@@ -2,7 +2,7 @@ import type { Repositories } from '../domain/interfaces/Repositories';
 import type { Gitsawe } from '../domain/entities/Gitsawe';
 import type { Verse } from '../domain/entities/Verse';
 import type { RuleDefinition } from '../domain/entities/RuleDefinition';
-import { LANG_SLOTS, type LangSlot } from '../domain/entities/Presentation';
+import { LANG_SLOTS, isStandaloneService, type LangSlot } from '../domain/entities/Presentation';
 import { buildContext } from '../engine/contextBuilder';
 import { formatRefEn } from '../domain/bookNames';
 import { READING_FIELDS } from './RenderService';
@@ -160,7 +160,10 @@ export class ReadingsService {
 
   /** Languages that have verse text, by the primary presentation's language map; Ge'ez excluded. */
   async getLanguages(): Promise<ReadingLanguage[]> {
-    const primary = (await this.repos.presentation.getPrimary()) ?? (await this.repos.presentation.getAll())[0];
+    const marked = await this.repos.presentation.getPrimary();
+    const primary = marked && !isStandaloneService(marked.type)
+      ? marked
+      : (await this.repos.presentation.getAll()).find(p => !isStandaloneService(p.type));
     const map = primary?.languageMap ?? {};
     return LANG_SLOTS.filter(slot => slot !== 'Lang1' && map[slot]).map(slot => {
       const name = map[slot]!;
