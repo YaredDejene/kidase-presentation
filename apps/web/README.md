@@ -50,6 +50,7 @@ template definition from the API, not the mock's placeholder colors).
 
 ## What works
 
+- Three services: `/` Kidase, `/kidan` and `/mahlet`, switched in the toolbar. For a Mahlet the date picks the presentation.
 - Presentation switching via the Config drawer (Liturgy select).
 - Config: dual Ethiopian/Gregorian date (kept in sync via `kenat`), Mehella
   toggle, per-language **Translations** toggles (client-side), UI language
@@ -61,7 +62,6 @@ template definition from the API, not the mock's placeholder colors).
 
 ## Deferred (follow-ups)
 
-- Section headers / jump-nav (API returns `sections: []` until sections are
-  defined server-side).
+- Section headers / jump-nav for the Kidase and the Kidan (the API fills `sections` for a Mahlet only).
 - Real file export (PDF currently uses the browser print dialog; PNG/PPTX TBD).
 - Admin screens (Phase 4).

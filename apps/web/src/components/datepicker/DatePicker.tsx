@@ -7,15 +7,17 @@ interface Props {
   value: string;
   onChange: (v: string) => void;
   uiLang: UiLang;
+  /** Days to mark, YYYY-MM-DD. */
+  marked?: string[];
 }
 
 const TODAY_LABEL: Record<UiLang, string> = { en: 'Today', am: 'ዛሬ', ti: 'ሎሚ' };
 
 /** Picks the Ethiopian or Gregorian calendar based on the interface language
  *  (mirrors the desktop DatePicker wrapper). */
-export const DatePicker: React.FC<Props> = ({ value, onChange, uiLang }) => {
+export const DatePicker: React.FC<Props> = ({ value, onChange, uiLang, marked }) => {
   const todayLabel = TODAY_LABEL[uiLang];
   return uiLang === 'en'
-    ? <GregorianDatePicker value={value} onChange={onChange} todayLabel={todayLabel} />
-    : <EthiopianDatePicker value={value} onChange={onChange} todayLabel={todayLabel} uiLang={uiLang} />;
+    ? <GregorianDatePicker value={value} onChange={onChange} todayLabel={todayLabel} marked={marked} />
+    : <EthiopianDatePicker value={value} onChange={onChange} todayLabel={todayLabel} uiLang={uiLang} marked={marked} />;
 };

@@ -9,7 +9,7 @@ import swagger from '@fastify/swagger';
 import scalarApiReference from '@scalar/fastify-api-reference';
 import { Db } from 'mongodb';
 import type { Repositories, Presentation, LangSlot } from '@kidase/shared';
-import { RenderService, ReadingsService, isStandaloneService, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country, type RenderResult } from '@kidase/shared';
+import { RenderService, ReadingsService, MahletService, serviceOf, MAHLET_HEADING_TEMPLATE, MAHLET_RECITED_TEMPLATE, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country, type RenderResult } from '@kidase/shared';
 import { getContentVersion, bumpContentVersion } from './contentVersion';
 import { RenderCache } from './renderCache';
 import { cachedRepositories } from './cachedRepos';
@@ -71,6 +71,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const repoCache = cachedRepositories(opts.repos);
   const renderService = new RenderService(repoCache.repos);
   const readingsService = new ReadingsService(repoCache.repos);
+  const mahletService = new MahletService(repoCache.repos);
   const cache = new RenderCache();
   // Part of every render ETag so a new build invalidates what browsers kept under stale-while-revalidate.
   const build = Date.now().toString(36);
@@ -131,7 +132,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     return [...await repos.presentation.getAll()].sort((a, b) => rank(b) - rank(a));
   }
 
-  // Picker catalog: every presentation in the store, less a Kidan the admin has hidden.
+  // Picker catalog: every presentation in the store, less the services the admin has hidden.
   app.get('/api/v1/presentations', {
     schema: { tags: ['public'], summary: 'List the presentation catalog for the picker' },
   }, async (req, reply) => {
@@ -142,8 +143,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       cacheHeaders(reply, etag);
       return reply.code(304).send();
     }
-    const { showKidan } = await getSiteSettings(opts.db);
-    const all = (await catalog(repos)).filter(p => showKidan || !isStandaloneService(p.type));
+    const { showKidan, showMahlet } = await getSiteSettings(opts.db);
+    const shown = { kidase: true, kidan: showKidan, mahlet: showMahlet };
+    const all = (await catalog(repos)).filter(p => shown[serviceOf(p.type)]);
     const list = await Promise.all(all.map(async p => ({
       id: p.id,
       name: p.name,
@@ -252,7 +254,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         } catch {
           return reply.code(404).send({ error: 'Presentation not found' });
         }
-        result = applySiteSettings(result, await getSiteSettings(opts.db));
+        result = applySiteSettings(result, await getSiteSettings(opts.db), await repoCache.repos.template.getAll());
         full = JSON.stringify({ ...result, totalSlides: result.slides.length, dataVersion: String(cv) });
         cache.set(fullKey, { etag: `"${fullKey}"`, body: full });
       }
@@ -319,6 +321,26 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const date = req.query.date ?? new Date().toISOString().slice(0, 10);
     if (!parseIsoDate(date)) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
     return sendCached(req, reply, `${cv}.${build}:readings:${date}`, () => readingsService.getDay(date));
+  });
+
+  // The days of one Ethiopian year that have a Mahlet, with the presentation for each. kenat fails from 2062 on, hence the maximum.
+  app.get<{ Querystring: { year: number } }>('/api/v1/mahlet', {
+    schema: {
+      tags: ['public'], summary: 'Days with a Mahlet in an Ethiopian year',
+      querystring: { type: 'object', required: ['year'], properties: { year: { type: 'integer', minimum: 1900, maximum: 2060, description: 'Ethiopian year, e.g. 2019' } } },
+    },
+  }, async (req, reply) => {
+    const { year } = req.query;
+    const cv = await getContentVersion(opts.db);
+    repoCache.atVersion(cv);
+    const etag = `"${cv}.${build}:mahlet:${year}"`;
+    cacheHeaders(reply, etag);
+    if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+    const cached = cache.get(etag);
+    if (cached) return reply.header('content-type', 'application/json; charset=utf-8').send(cached.body);
+    const days = (await getSiteSettings(opts.db)).showMahlet ? await mahletService.getYear(year) : [];
+    cache.set(etag, { etag, body: JSON.stringify({ days }) });
+    return { days };
   });
 
   app.get('/api/v1/languages', {
@@ -408,18 +430,49 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   /** What the settings page needs to show one service: its own colour and languages before any setting, and a slide to try them on. */
-  async function serviceSample(repos: Repositories, kidan: boolean) {
-    const p = (await catalog(repos)).find(x => isStandaloneService(x.type) === kidan);
+  async function serviceSample(repos: Repositories, service: 'kidase' | 'kidan') {
+    const p = (await catalog(repos)).find(x => serviceOf(x.type) === service);
     if (!p) return null;
     const { languages, templates, slides } = await renderService.render({ presentationId: p.id, country: 'et' });
-    const filled = (s: (typeof slides)[number]) => Object.values(s.block).filter(Boolean).length;
-    const slide = slides.slice(0, 40).reduce<(typeof slides)[number] | undefined>((best, s) => (!best || filled(s) > filled(best) ? s : best), undefined);
+    const slide = fullest(slides.slice(0, 40));
     return {
       languages,
-      capacity: Math.max(0, ...Object.values(templates).map(def => def.languages.length)),
+      capacity: capacityOf(templates),
       template: slide ? templates[slide.templateId] : null,
       block: slide?.block ?? null,
     };
+  }
+  type Slides = RenderResult['slides'];
+  const filled = (s: Slides[number]) => Object.values(s.block).filter(Boolean).length;
+  const fullest = (slides: Slides) => slides.reduce<Slides[number] | undefined>((best, s) => (!best || filled(s) > filled(best) ? s : best), undefined);
+  const capacityOf = (templates: RenderResult['templates']) => Math.max(0, ...Object.values(templates).map(def => def.languages.length));
+
+  /** One sample for all Mahlets, since a single one can lack a part or a language. */
+  async function mahletSample(repos: Repositories) {
+    const named = (p: Presentation) => LANG_SLOTS.filter(slot => p.languageMap[slot]);
+    const decks = (await catalog(repos)).filter(p => serviceOf(p.type) === 'mahlet').sort((a, b) => named(b).length - named(a).length);
+    if (!decks.length) return null;
+    const allTemplates = await repos.template.getAll();
+    const idOf = (name: string) => allTemplates.find(t => t.name === name)?.id;
+    const seen = new Set<LangSlot>();
+    const languages: RenderResult['languages'] = [];
+    const parts: Record<'sung' | 'heading' | 'recited', { template: RenderResult['templates'][string]; block: Slides[number]['block'] } | null> = { sung: null, heading: null, recited: null };
+    let capacity = 0;
+    for (const p of decks) {
+      // Skip a Mahlet that adds no part and no language.
+      if (Object.values(parts).every(Boolean) && named(p).every(slot => seen.has(slot))) continue;
+      named(p).forEach(slot => seen.add(slot));
+      const r = await renderService.render({ presentationId: p.id, country: 'et' });
+      languages.push(...r.languages.filter(l => !languages.some(x => x.slot === l.slot)));
+      capacity = Math.max(capacity, capacityOf(r.templates));
+      const ids = { sung: p.templateId, heading: idOf(MAHLET_HEADING_TEMPLATE), recited: idOf(MAHLET_RECITED_TEMPLATE) };
+      for (const key of ['sung', 'heading', 'recited'] as const) {
+        const slide = fullest(r.slides.filter(x => x.templateId === ids[key]));
+        if (slide) parts[key] ??= { template: r.templates[slide.templateId], block: slide.block };
+      }
+    }
+    const { sung, heading, recited } = parts;
+    return { languages, capacity, template: sung?.template ?? null, block: sung?.block ?? null, parts: { heading, recited } };
   }
 
   app.get('/api/v1/admin/site-settings', {
@@ -427,8 +480,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     schema: { tags: ['admin'], summary: 'Website settings, with a sample slide of each service', security: [{ bearerAuth: [] }] },
   }, async () => {
     const repos = repoCache.atVersion(await getContentVersion(opts.db));
-    const [settings, kidase, kidan] = await Promise.all([getSiteSettings(opts.db), serviceSample(repos, false), serviceSample(repos, true)]);
-    return { settings, samples: { kidase, kidan } };
+    const [settings, kidase, kidan, mahlet] = await Promise.all([getSiteSettings(opts.db), serviceSample(repos, 'kidase'), serviceSample(repos, 'kidan'), mahletSample(repos)]);
+    return { settings, samples: { kidase, kidan, mahlet } };
   });
 
   app.patch<{ Body: SiteSettingsChange }>('/api/v1/admin/site-settings', {

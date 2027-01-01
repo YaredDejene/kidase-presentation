@@ -114,6 +114,30 @@ pnpm --filter api seed "$PWD/samples/Kidase Presentation Template.xlsx"
 
 After seeding, try the endpoints below in `/docs`.
 
+### Kidan and Mahlet workbooks
+
+`PresentationType` in the `Metadata` sheet decides the service: `Kidan`, `Mahlet`, and anything else is a Kidase.
+
+| `Metadata` key | Kidan | Mahlet |
+| --- | --- | --- |
+| `PresentationType` | `Kidan` | `Mahlet` |
+| `TemplateName` | `Kidan` | `Mahlet` |
+| `IsPrimary` | `No` | `No` |
+| `SelectionRule` | not used | required: the day it is sung |
+
+The website shows one Kidan, and as many Mahlets as you import. `SelectionRule` examples:
+
+```
+{"meta.ethMonthDay":{"$eq":"04-24"}}                  every Tahsas 24
+{"meta.date":{"$eq":"$ref:meta.holidays.gena"}}       ልደት, also right after a leap year
+```
+
+An import of a Mahlet without a valid rule fails and saves nothing.
+
+In the `Slides` sheet of a Mahlet, `LayoutOverride` marks the parts: `Mahlet Heading` starts a section (the first slide is the cover), `Mahlet Recited` is for recited slides, and an empty cell means sung.
+
+To publish, import the workbooks in the desktop app, create a backup there and restore it in the website's Admin page. The restore replaces all content, so the desktop needs the latest Kidase and Kidan too.
+
 ## Endpoints
 
 | Method & path                                         | Purpose                                                              |
@@ -122,6 +146,7 @@ After seeding, try the endpoints below in `/docs`.
 | `GET /api/v1/presentations`                           | Picker catalog: `{ id, name, type, slideCount, langs, languages }`  |
 | `GET /api/v1/presentations/:id`                       | Viewer config meta (languages, template, default config)            |
 | `GET /api/v1/presentations/:id/render?date=&mehella=` | Resolved, display-ready slides + readings + context for a date      |
+| `GET /api/v1/mahlet?year=`                            | Days of an Ethiopian year that have a Mahlet, with the presentation for each |
 | `GET /api/v1/readings?date=` or `?from=&to=`          | Gitsawe readings with verse text in every language, one day or a range (max 400 days) |
 | `GET /api/v1/languages`                               | Languages that carry verse text, named in their own script           |
 | `POST /api/v1/admin/login`                            | Sign in (email+password) → JWT bearer token                         |

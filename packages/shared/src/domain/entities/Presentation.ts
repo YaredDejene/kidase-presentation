@@ -185,12 +185,23 @@ export type PresentationType =
   | 'Kidan'
   | 'Custom';
 
+export type Service = 'kidase' | 'kidan' | 'mahlet';
+
 /**
- * A standalone service renders on its own: no Gitsawe, so no anaphora merge and no readings.
- * Everything else is treated as a Kidase, since existing rows carry free-text
- * types such as "Divine Liturgy".
+ * The service a presentation belongs to. Anything that is not a Kidan or a Mahlet counts as
+ * a Kidase, since existing rows carry free-text types such as "Divine Liturgy".
  */
-export const isStandaloneService = (type: string | undefined) => type?.trim().toLowerCase() === 'kidan';
+export function serviceOf(type: string | undefined): Service {
+  const t = type?.trim().toLowerCase();
+  return t === 'kidan' || t === 'mahlet' ? t : 'kidase';
+}
+
+/** A standalone service renders on its own: no Gitsawe, so no anaphora merge and no readings. */
+export const isStandaloneService = (type: string | undefined) => serviceOf(type) !== 'kidase';
+
+/** Templates that color the parts of a Mahlet; the sung parts use the presentation's own template. */
+export const MAHLET_HEADING_TEMPLATE = 'Mahlet Heading';
+export const MAHLET_RECITED_TEMPLATE = 'Mahlet Recited';
 
 export const PRESENTATION_TYPES: { value: PresentationType; label: string }[] = [
   { value: 'Kidase', label: 'Kidase (Divine Liturgy)' },

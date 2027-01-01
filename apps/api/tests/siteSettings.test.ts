@@ -27,6 +27,7 @@ const backup: KidaseBackup = {
 };
 const URL = '/api/v1/admin/site-settings';
 const NONE = { background: null, languages: [] };
+const NO_COLORS = { ...NONE, heading: null, recited: null };
 const ADMIN = { email: 'admin@test.org', password: 'secret123' };
 
 let mongod: MongoMemoryServer; let client: MongoClient; let db: Db; let app: FastifyInstance; let headers: { authorization: string };
@@ -67,7 +68,7 @@ describe('website settings', () => {
       { kidan: {} },
       {},
     ]) expect((await save(bad)).statusCode).toBe(400);
-    expect((await app.inject({ method: 'GET', url: URL, headers })).json().settings).toEqual({ kidase: NONE, kidan: NONE, showKidan: true });
+    expect((await app.inject({ method: 'GET', url: URL, headers })).json().settings).toEqual({ kidase: NONE, kidan: NONE, mahlet: NO_COLORS, showKidan: true, showMahlet: true });
   });
 
   it('applies to its own service only, refreshes cached slides, and outlives a publish', async () => {
@@ -89,7 +90,7 @@ describe('website settings', () => {
     await save({ kidase: { background: '#0A2A1C' } });
     await save({ kidan: { languages: ['Lang4'] } });
     const res = await save({ kidan: { background: '#2E0A12' } });
-    expect(res.json().settings).toEqual({ kidase: { background: '#0A2A1C', languages: [] }, kidan: { background: '#2E0A12', languages: ['Lang4'] }, showKidan: true });
+    expect(res.json().settings).toEqual({ kidase: { background: '#0A2A1C', languages: [] }, kidan: { background: '#2E0A12', languages: ['Lang4'] }, mahlet: NO_COLORS, showKidan: true, showMahlet: true });
   });
 
   it('falls back to the presentation when none of the chosen languages exist', async () => {

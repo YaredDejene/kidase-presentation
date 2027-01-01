@@ -1,4 +1,4 @@
-import type { Country } from '@kidase/shared';
+import type { Country, Service } from '@kidase/shared';
 
 export type UiLang = 'en' | 'am' | 'ti';
 
@@ -9,6 +9,7 @@ export interface Strings {
   readings: string; shortcuts: string; loadingSlide: string; errTitle: string; errSub: string; retry: string;
   project: string; toggleThumbs: string; prevSlide: string; nextSlide: string;
   exportTip: string; settingsTip: string; themeLight: string; themeDark: string; admin: string; church: string; signIn: string; signOut: string; service: string; more: string; exit: string;
+  nextMahlet: string; laterMahlets: string;
   noSlidesTitle: string; noSlidesSub: string; changeDate: string; copyLink: string; linkCopied: string; manual: string;
   pdfSub: (n: number) => string; cancel: string; download: string; rendering: string;
   allSlides: string; readingsOnly: string;
@@ -23,6 +24,7 @@ export const T: Record<UiLang, Strings> = {
     settings: 'Settings', serviceDate: 'Service date', langSub: n => `Up to ${n} on a slide.`, mehella: 'Mehella', mehellaSub: 'Readings and anaphora for a day of supplication.', slideLangs: 'Slide languages', lineTitle: 'Gitsawe for this date', lineShort: 'Option', lineSub: 'More than one matches. Pick one.', readingsSub: 'This day has more than one choice.', context: 'About this service', uiLang: 'Interface language', done: 'Done', sections: 'Sections', date: 'Date', feast: 'Feast', readings: 'Gitsawe readings', shortcuts: 'Keyboard shortcuts', loadingSlide: 'Loading liturgy…', errTitle: "Couldn't load slides", errSub: 'The server did not respond. Check your connection.', retry: 'Retry',
     project: 'Project', toggleThumbs: 'Toggle thumbnails', prevSlide: 'Previous', nextSlide: 'Next',
     exportTip: 'Download PDF', settingsTip: 'Settings (date & languages)', themeLight: 'Light theme', themeDark: 'Dark theme', admin: 'Admin', church: 'Church profile', signIn: 'Sign in', signOut: 'Sign out', service: 'Service', more: 'More', exit: 'Exit',
+    nextMahlet: 'Next Mahlet', laterMahlets: 'Later',
     noSlidesTitle: 'No slides for this date', noSlidesSub: 'Try another date.', changeDate: 'Change date', copyLink: 'Copy share link', linkCopied: 'Link copied', manual: 'User manual',
     pdfSub: n => `${n} slides`, cancel: 'Cancel', download: 'Download', rendering: 'Making the PDF…',
     allSlides: 'All slides', readingsOnly: 'Readings only',
@@ -34,6 +36,7 @@ export const T: Record<UiLang, Strings> = {
     settings: 'ቅንብሮች', serviceDate: 'የቅዳሴ ቀን', langSub: n => `በአንድ ስላይድ እስከ ${n}።`, mehella: 'ምህላ', mehellaSub: 'የዕለተ ምህላ ምንባባትና ቅዳሴ።', slideLangs: 'የስላይድ ቋንቋዎች', lineTitle: 'የዚህ ቀን ግጻዌ', lineShort: 'አማራጭ', lineSub: 'ከአንድ በላይ ይስማማል። አንዱን ይምረጡ።', readingsSub: 'ለዚህ ቀን ከአንድ በላይ ምርጫ አለ።', context: 'የቅዳሴ መረጃ', uiLang: 'የመተግበሪያ ቋንቋ', done: 'ተከናውኗል', sections: 'ክፍሎች', date: 'ቀን', feast: 'በዓል', readings: 'የግፃዌ ምንባባት', shortcuts: 'የቁልፍ አቋራጮች', loadingSlide: 'ቅዳሴ በመጫን ላይ…', errTitle: 'ስላይዶችን መጫን አልተቻለም', errSub: 'አገልጋዩ ምላሽ አልሰጠም። ግንኙነትዎን ያረጋግጡ።', retry: 'እንደገና ሞክር',
     project: 'አሳይ', toggleThumbs: 'ትንንሽ ምስሎችን አሳይ / ደብቅ', prevSlide: 'ቀዳሚ', nextSlide: 'ቀጣይ',
     exportTip: 'PDF አውርድ', settingsTip: 'ቅንብሮች (ቀንና ቋንቋዎች)', themeLight: 'ብሩህ ገጽታ', themeDark: 'ጨለማ ገጽታ', admin: 'አስተዳዳሪ', church: 'የቤተ ክርስቲያን መገለጫ', signIn: 'ግባ', signOut: 'ውጣ', service: 'አገልግሎት', more: 'ተጨማሪ', exit: 'ውጣ',
+    nextMahlet: 'ቀጣዩ ማኅሌት', laterMahlets: 'ከዚያ በኋላ',
     noSlidesTitle: 'ለዚህ ቀን ስላይድ የለም', noSlidesSub: 'ሌላ ቀን ይሞክሩ።', changeDate: 'ቀን ቀይር', copyLink: 'የማጋሪያ አገናኝ ቅዳ', linkCopied: 'አገናኙ ተቀድቷል', manual: 'የተጠቃሚ መመሪያ',
     pdfSub: n => `${n} ስላይዶች`, cancel: 'ሰርዝ', download: 'አውርድ', rendering: 'PDF በመዘጋጀት ላይ…',
     allSlides: 'ሁሉም ስላይዶች', readingsOnly: 'ምንባባት ብቻ',
@@ -45,6 +48,7 @@ export const T: Record<UiLang, Strings> = {
     settings: 'ቅጥዕታት', serviceDate: 'ዕለት ኣገልግሎት', langSub: n => `ኣብ ሓደ ስላይድ ክሳብ ${n}።`, mehella: 'ምህላ', mehellaSub: 'ንባባትን ቅዳሴን ዕለተ ምህላ።', slideLangs: 'ቋንቋታት ስላይድ', lineTitle: 'ግጻዌ ናይዛ ዕለት', lineShort: 'ኣማራጺ', lineSub: 'ካብ ሓደ ንላዕሊ ይሰማማዕ። ሓደ ምረጹ።', readingsSub: 'ነዛ ዕለት ካብ ሓደ ንላዕሊ ምርጫ ኣሎ።', context: 'ሓበሬታ ቅዳሴ', uiLang: 'ቋንቋ መተግበሪ', done: 'ተወዲኡ', sections: 'ክፋላት', date: 'ዕለት', feast: 'በዓል', readings: 'ንባባት ግጻዌ', shortcuts: 'ሓጸርቲ መንገድታት ቁልፊ', loadingSlide: 'ቅዳሴ ኣብ ምጽዓን…', errTitle: 'ስላይዳት ክጽዕን ኣይከኣለን', errSub: 'ኣገልጋሊ ኣይመለሰን። ርክብኩም ኣረጋግጹ።', retry: 'መሊስካ ፈትን',
     project: 'ኣርኢ', toggleThumbs: 'ንኣሽቱ ስእልታት ኣርኢ / ሕባእ', prevSlide: 'ዝሓለፈ', nextSlide: 'ዝቕጽል',
     exportTip: 'PDF ኣውርድ', settingsTip: 'ቅጥዕታት (ዕለትን ቋንቋታትን)', themeLight: 'ብሩህ ገጽታ', themeDark: 'ጸልማት ገጽታ', admin: 'ኣመሓዳሪ', church: 'መግለጺ ቤተ ክርስቲያን', signIn: 'እቶ', signOut: 'ውጻእ', service: 'ኣገልግሎት', more: 'ተወሳኺ', exit: 'ውጻእ',
+    nextMahlet: 'ዝቕጽል ማኅሌት', laterMahlets: 'ድሕሪኡ',
     noSlidesTitle: 'ነዛ ዕለት ስላይድ የለን', noSlidesSub: 'ካልእ ዕለት ፈትኑ።', changeDate: 'ዕለት ቀይር', copyLink: 'መካፈሊ ሊንክ ቅዳሕ', linkCopied: 'ሊንክ ተቐዲሑ', manual: 'መምርሒ ተጠቃሚ',
     pdfSub: n => `${n} ስላይዳት`, cancel: 'ሰርዝ', download: 'ኣውርድ', rendering: 'PDF ይዳሎ ኣሎ…',
     allSlides: 'ኩሎም ስላይዳት', readingsOnly: 'ንባባት ጥራይ',
@@ -54,11 +58,19 @@ export const T: Record<UiLang, Strings> = {
   },
 };
 
-/** Wording that names the service, for the Kidan viewer. */
-export const T_KIDAN: Record<UiLang, Partial<Strings>> = {
-  en: { loadingSlide: 'Loading Kidan…' },
-  am: { serviceDate: 'የኪዳን ቀን', loadingSlide: 'ኪዳን በመጫን ላይ…' },
-  ti: { loadingSlide: 'ኪዳን ኣብ ምጽዓን…' },
+/** Wording that names the service, where it differs from the Kidase viewer. */
+export const T_SERVICE: Record<Service, Record<UiLang, Partial<Strings>>> = {
+  kidase: { en: {}, am: {}, ti: {} },
+  kidan: {
+    en: { loadingSlide: 'Loading Kidan…' },
+    am: { serviceDate: 'የኪዳን ቀን', loadingSlide: 'ኪዳን በመጫን ላይ…' },
+    ti: { loadingSlide: 'ኪዳን ኣብ ምጽዓን…' },
+  },
+  mahlet: {
+    en: { loadingSlide: 'Loading Mahlet…', noSlidesTitle: 'No Mahlet on this date', lineTitle: 'Mahlet for this date', lineSub: 'This day has more than one. Pick one.' },
+    am: { serviceDate: 'የማኅሌት ቀን', loadingSlide: 'ማኅሌት በመጫን ላይ…', noSlidesTitle: 'በዚህ ቀን ማኅሌት የለም', lineTitle: 'የዚህ ቀን ማኅሌት', lineSub: 'በዚህ ቀን ከአንድ በላይ አለ። አንዱን ይምረጡ።' },
+    ti: { loadingSlide: 'ማኅሌት ኣብ ምጽዓን…', noSlidesTitle: 'ኣብዛ ዕለት ማኅሌት የለን', lineTitle: 'ማኅሌት ናይዛ ዕለት', lineSub: 'ኣብዛ ዕለት ካብ ሓደ ንላዕሊ ኣሎ። ሓደ ምረጹ።' },
+  },
 };
 
 export const UI_LANGS: { key: UiLang; label: string }[] = [

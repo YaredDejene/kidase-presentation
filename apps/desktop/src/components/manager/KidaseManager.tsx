@@ -20,6 +20,7 @@ interface PresentationRow {
 export const KidaseManager: React.FC = () => {
   const { t } = useTranslation('manager');
   const [rows, setRows] = useState<PresentationRow[]>([]);
+  const [typeFilter, setTypeFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
@@ -146,6 +147,10 @@ export const KidaseManager: React.FC = () => {
     return langs.length > 0 ? langs.join(', ') : '--';
   };
 
+  const types = [...new Set(rows.map(r => r.presentation.type))].sort();
+  // A type whose last presentation is gone no longer filters.
+  const shown = types.includes(typeFilter) ? rows.filter(r => r.presentation.type === typeFilter) : rows;
+
   if (isLoading) {
     return <div className="manager-loading">{t('common:loading')}</div>;
   }
@@ -157,10 +162,16 @@ export const KidaseManager: React.FC = () => {
         <div className="manager-toolbar-left">
           <span className="manager-title">{t('kidases')}</span>
           <span className="manager-count">
-            {t('kidaseCount', { count: rows.length })}
+            {t('kidaseCount', { count: shown.length })}
           </span>
         </div>
         <div className="manager-toolbar-right">
+          {types.length > 1 && (
+            <select className="manager-type-filter" aria-label={t('type')} value={shown === rows ? '' : typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+              <option value="">{t('allTypes')}</option>
+              {types.map(type => <option key={type} value={type}>{type}</option>)}
+            </select>
+          )}
           <button onClick={handleImportExcel} className="manager-btn manager-btn-import">
             {t('importExcel')}
           </button>
@@ -188,7 +199,7 @@ export const KidaseManager: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {[...rows].sort((a, b) => {
+              {[...shown].sort((a, b) => {
                 if (a.presentation.id === currentPresentation?.id) return -1;
                 if (b.presentation.id === currentPresentation?.id) return 1;
                 return 0;

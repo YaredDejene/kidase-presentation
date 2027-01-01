@@ -159,7 +159,7 @@ export function buildContext(args: BuildContextArgs): RuleContext {
   }).matched;
 
   // Resolve the current Gitsawe based on selection rules and priority; gitsaweLineId picks a lower-priority match.
-  // A standalone service (Kidan) has none, so the anaphora merge, readings and title slide leave it out too.
+  // A standalone service (Kidan, Mahlet) has none, so the anaphora merge, readings and title slide leave it out too.
   const lineId = args.gitsaweLineId;
   const matches = getMatchingGitsawes(
     isStandaloneService(args.presentation?.type) ? [] : args.gitsawes ?? [],
