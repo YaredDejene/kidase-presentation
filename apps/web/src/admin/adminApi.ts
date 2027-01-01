@@ -57,18 +57,20 @@ export const makeResetLink = async (token: string, id: string) => (await churchC
 export const removeChurch = (token: string, id: string) => churchCall(token, 'DELETE', `/${id}`);
 
 export interface ServiceSettings { background: string | null; languages: LangSlot[] }
+/** Only what changed, so a page opened earlier cannot put back old values. */
+export interface SiteSettingsChange { kidase?: Partial<ServiceSettings>; kidan?: Partial<ServiceSettings>; showKidan?: boolean }
 export interface SiteSettings { kidase: ServiceSettings; kidan: ServiceSettings; showKidan: boolean }
 /** One service as the templates and the presentation define it, before any setting. */
 export interface ServiceSample { languages: PresentationLanguage[]; capacity: number; template: TemplateDefinition | null; block: SlideBlock | null }
 export interface SiteSettingsPage { settings: SiteSettings; samples: { kidase: ServiceSample | null; kidan: ServiceSample | null } }
 
-async function settingsCall<T>(token: string, body?: SiteSettings): Promise<T> {
+async function settingsCall<T>(token: string, body?: SiteSettingsChange): Promise<T> {
   const res = await fetch(`${BASE}/api/v1/admin/site-settings`, {
-    method: body ? 'PUT' : 'GET', headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body),
+    method: body ? 'PATCH' : 'GET', headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body),
   });
   if (res.status === 401) throw new Error('Session expired, sign in again.');
   if (!res.ok) throw new Error(body ? `The settings could not be saved (${res.status}).` : `The settings could not be loaded (${res.status}).`);
   return res.json();
 }
 export const fetchSiteSettings = (token: string) => settingsCall<SiteSettingsPage>(token);
-export const saveSiteSettings = async (token: string, settings: SiteSettings) => (await settingsCall<{ settings: SiteSettings }>(token, settings)).settings;
+export const saveSiteSettings = async (token: string, change: SiteSettingsChange) => (await settingsCall<{ settings: SiteSettings }>(token, change)).settings;

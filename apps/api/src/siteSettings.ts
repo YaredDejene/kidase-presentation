@@ -8,32 +8,35 @@ export interface ServiceSettings {
   languages: LangSlot[];
 }
 export interface SiteSettings { kidase: ServiceSettings; kidan: ServiceSettings; showKidan: boolean }
+/** Only what changed, so a page opened earlier cannot put back old values. */
+export interface SiteSettingsChange { kidase?: Partial<ServiceSettings>; kidan?: Partial<ServiceSettings>; showKidan?: boolean }
 
 const COLLECTION = 'site_settings';
 const ID = 'site' as never;
 const unset = (): ServiceSettings => ({ background: null, languages: [] });
 
 const serviceSchema = {
-  type: 'object', additionalProperties: false, required: ['background', 'languages'],
+  type: 'object', additionalProperties: false, minProperties: 1,
   properties: {
     background: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' },
     languages: { type: 'array', uniqueItems: true, items: { type: 'string', enum: [...LANG_SLOTS] } },
   },
 } as const;
-export const siteSettingsSchema = {
-  type: 'object', additionalProperties: false, required: ['kidase', 'kidan', 'showKidan'],
+export const siteSettingsChangeSchema = {
+  type: 'object', additionalProperties: false, minProperties: 1,
   properties: { kidase: serviceSchema, kidan: serviceSchema, showKidan: { type: 'boolean' } },
 } as const;
 
 /** Kept outside the content collections, so a publish or a restore leaves these choices alone. */
 export async function getSiteSettings(db: Db): Promise<SiteSettings> {
-  const doc = await db.collection(COLLECTION).findOne({ _id: ID }) as Partial<SiteSettings> | null;
-  return { kidase: doc?.kidase ?? unset(), kidan: doc?.kidan ?? unset(), showKidan: doc?.showKidan ?? true };
+  const doc = await db.collection(COLLECTION).findOne({ _id: ID }) as SiteSettingsChange | null;
+  return { kidase: { ...unset(), ...doc?.kidase }, kidan: { ...unset(), ...doc?.kidan }, showKidan: doc?.showKidan ?? true };
 }
 
 /** The caller bumps the content version afterwards, which is what makes cached slides refresh. */
-export async function saveSiteSettings(db: Db, { kidase, kidan, showKidan }: SiteSettings): Promise<void> {
-  await db.collection(COLLECTION).replaceOne({ _id: ID }, { kidase, kidan, showKidan }, { upsert: true });
+export async function saveSiteSettings(db: Db, { showKidan, ...services }: SiteSettingsChange): Promise<void> {
+  const fields = Object.entries(services).flatMap(([service, values]) => Object.entries(values).map(([key, value]) => [`${service}.${key}`, value]));
+  await db.collection(COLLECTION).updateOne({ _id: ID }, { $set: { ...Object.fromEntries(fields), ...(showKidan !== undefined && { showKidan }) } }, { upsert: true });
 }
 
 /** Puts the website's colour and starting languages on a render. Works on copies: the templates are shared with the repository cache. */

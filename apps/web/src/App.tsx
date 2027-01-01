@@ -199,6 +199,8 @@ export const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   /** Raised by the Retry button to load again. */
   const [attempt, setAttempt] = useState(0);
+  /** Website settings were saved in Admin. The slides reload on leaving it: hiding the Kidan from /kidan goes to another page. */
+  const settingsSaved = useRef(false);
 
   const [railOpen, setRailOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
   const [configOpen, setConfigOpen] = useState(false);
@@ -212,6 +214,12 @@ export const App: React.FC = () => {
   const [manualFullscreen, setManualFullscreen] = useState(false);
   const fullscreen = apiFullscreen || manualFullscreen;
   const [screen, setScreen] = useState<'viewer' | 'admin' | 'church' | 'signin'>(RESET_TOKEN ? 'church' : 'viewer');
+  useEffect(() => {
+    if (screen !== 'viewer' || !settingsSaved.current) return;
+    settingsSaved.current = false;
+    quietReload.current = true;
+    setAttempt(n => n + 1);
+  }, [screen]);
   const [adminToken, setAdminToken] = useState<string | null>(storedAdminToken);
   const updateToken = useCallback((tk: string | null) => {
     setAdminToken(tk);
@@ -817,7 +825,7 @@ export const App: React.FC = () => {
       )}
       {screen === 'admin' && adminToken && (
         <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
-          onSettingsSaved={() => { quietReload.current = true; setAttempt(n => n + 1); }}
+          onSettingsSaved={() => { settingsSaved.current = true; }}
           onSignOut={() => { updateToken(null); setScreen('viewer'); }}
           onExpired={() => {
             // Signed in again in another tab: carry on with that token.

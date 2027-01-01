@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { field } from '../theme';
 import * as I from '../icons';
 import { downloadBackup, restoreBackup, fetchLineOverlaps, LineOverlap } from '../admin/adminApi';
@@ -23,6 +23,10 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, on
   const [status, setStatus] = useState<'idle' | 'backing' | 'restoring' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
   const [tab, setTab] = useState<'churches' | 'website' | 'data'>('churches');
+  const unsaved = useRef(false);
+  const onUnsaved = useCallback((v: boolean) => { unsaved.current = v; }, []);
+  /** Goes on only if there is nothing to lose, or the admin agrees to lose it. */
+  const leave = (go: () => void) => { if (!unsaved.current || window.confirm('Your website settings are not saved. Leave without saving?')) go(); };
 
   const doBackup = async () => {
     setStatus('backing'); setMessage('');
@@ -54,21 +58,21 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, on
             <span style={{ fontSize: 11, color: 'var(--muted)', letterSpacing: '0.02em' }}>ADMIN</span>
           </div>
         </div>
-        <button className="outline-btn" onClick={onBack} style={{ height: 36, padding: '0 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7 }}><I.ChevronLeft size={15} /> Back to viewer</button>
+        <button className="outline-btn" onClick={() => leave(onBack)} style={{ height: 36, padding: '0 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7 }}><I.ChevronLeft size={15} /> Back to viewer</button>
       </header>
 
       <div className="admin-body" style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <aside style={{ width: 230, flexShrink: 0, borderRight: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', padding: '18px 14px' }}>
-          <button onClick={() => setTab('churches')} aria-current={tab === 'churches' ? 'page' : undefined} style={tabBtn(tab === 'churches')}><I.Users /> Churches</button>
+          <button onClick={() => leave(() => setTab('churches'))} aria-current={tab === 'churches' ? 'page' : undefined} style={tabBtn(tab === 'churches')}><I.Users /> Churches</button>
           <button onClick={() => setTab('website')} aria-current={tab === 'website' ? 'page' : undefined} style={tabBtn(tab === 'website')}><I.Gear /> Website</button>
-          <button onClick={() => setTab('data')} aria-current={tab === 'data' ? 'page' : undefined} style={tabBtn(tab === 'data')}><I.Database /> Data &amp; backup</button>
+          <button onClick={() => leave(() => setTab('data'))} aria-current={tab === 'data' ? 'page' : undefined} style={tabBtn(tab === 'data')}><I.Database /> Data &amp; backup</button>
           <div style={{ flex: 1 }} />
-          <button onClick={onSignOut} style={{ width: '100%', height: 36, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><I.LogOut /> Sign out</button>
+          <button onClick={() => leave(onSignOut)} style={{ width: '100%', height: 36, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text2)', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><I.LogOut /> Sign out</button>
         </aside>
 
         <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
           <div className="admin-page" style={{ maxWidth: tab === 'data' ? 620 : 860, margin: '0 auto', padding: '34px 34px 90px' }}>
-            {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} isDark={isDark} /> : tab === 'website' ? <AdminWebsite token={token} onSignOut={onExpired} onSaved={onSettingsSaved} isDark={isDark} /> : (<>
+            {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} isDark={isDark} /> : tab === 'website' ? <AdminWebsite token={token} onSignOut={onExpired} onSaved={onSettingsSaved} onUnsaved={onUnsaved} isDark={isDark} /> : (<>
             <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Data &amp; backup</h1>
             <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Backups hold all content, including templates, variables and rules, but no church accounts.</p>
 

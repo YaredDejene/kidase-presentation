@@ -16,7 +16,7 @@ import { cachedRepositories } from './cachedRepos';
 import { createBackup, BackupData } from './backup';
 import { importKidaseBackup } from './importer/kidaseImporter';
 import { registerChurchRoutes } from './church';
-import { applySiteSettings, getSiteSettings, saveSiteSettings, siteSettingsSchema, type SiteSettings } from './siteSettings';
+import { applySiteSettings, getSiteSettings, saveSiteSettings, siteSettingsChangeSchema, type SiteSettingsChange } from './siteSettings';
 import type { SendEmail } from './email';
 
 export interface BuildAppOptions {
@@ -431,9 +431,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     return { settings, samples: { kidase, kidan } };
   });
 
-  app.put<{ Body: SiteSettings }>('/api/v1/admin/site-settings', {
+  app.patch<{ Body: SiteSettingsChange }>('/api/v1/admin/site-settings', {
     preHandler: requireAdmin,
-    schema: { tags: ['admin'], summary: 'Save the website settings', security: [{ bearerAuth: [] }], body: siteSettingsSchema },
+    schema: { tags: ['admin'], summary: 'Change website settings; what is left out stays as it is', security: [{ bearerAuth: [] }], body: siteSettingsChangeSchema },
   }, async req => {
     await saveSiteSettings(opts.db, req.body);
     await bumpContentVersion(opts.db);

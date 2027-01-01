@@ -7,7 +7,7 @@ import { LanguagePicker } from './LanguagePicker';
 import { Stage } from './Stage';
 import { WebSlideRenderer } from './WebSlideRenderer';
 
-interface Props { token: string; onSignOut: () => void; onSaved: () => void; isDark: boolean }
+interface Props { token: string; onSignOut: () => void; onSaved: () => void; onUnsaved: (unsaved: boolean) => void; isDark: boolean }
 
 const PRESETS = [['Black', '#000000'], ['Navy', '#0B1D3A'], ['Maroon', '#2E0A12'], ['Dark green', '#0A2A1C']] as const;
 /** Below this, text is hard to read, and a projector washes it out further. */
@@ -15,7 +15,14 @@ const READABLE = 4.5;
 const fullHex = (c: string) => (/^#[0-9a-f]{3}$/i.test(c) ? '#' + [...c.slice(1)].map(x => x + x).join('') : c);
 const isHex = (c: string) => /^#[0-9a-f]{6}$/i.test(c);
 
-export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, isDark }) => {
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The entries of `now` that differ from `before`, or undefined when none do. */
+function changes<T extends object>(before: T, now: T): Partial<T> | undefined {
+  const diff = Object.entries(now).filter(([k, v]) => !same(v, before[k as keyof T]));
+  return diff.length ? Object.fromEntries(diff) as Partial<T> : undefined;
+}
+
+export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, onUnsaved, isDark }) => {
   const [page, setPage] = useState<SiteSettingsPage | null>(null);
   const [draft, setDraft] = useState<SiteSettings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,13 +38,23 @@ export const AdminWebsite: React.FC<Props> = ({ token, onSignOut, onSaved, isDar
     if (!draft || !page) return;
     setBusy(true); setError('');
     try {
-      const settings = await saveSiteSettings(token, draft);
+      const settings = await saveSiteSettings(token, {
+        ...changes(page.settings, draft), kidase: changes(page.settings.kidase, draft.kidase), kidan: changes(page.settings.kidan, draft.kidan),
+      });
       setPage({ ...page, settings }); setDraft(settings); setSaved(true);
       onSaved();
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
-  const changed = !!page && JSON.stringify(draft) !== JSON.stringify(page.settings);
+  const changed = !!page && !same(draft, page.settings);
+  useEffect(() => {
+    onUnsaved(changed);
+    if (!changed) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => { window.removeEventListener('beforeunload', ask); onUnsaved(false); };
+  }, [changed, onUnsaved]);
+
   return (
     <>
       <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Website</h1>

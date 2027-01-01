@@ -46,12 +46,12 @@ const render = async (id: string) => {
   const body = res.json();
   return { etag: res.headers.etag, color: Object.values(body.templates as Record<string, { background: { color: string } }>)[0].background.color, shown: body.includedSlots };
 };
-const save = (payload: object) => app.inject({ method: 'PUT', url: URL, headers, payload });
+const save = (payload: object) => app.inject({ method: 'PATCH', url: URL, headers, payload });
 
 describe('website settings', () => {
   it('needs the admin', async () => {
     expect((await app.inject({ method: 'GET', url: URL })).statusCode).toBe(401);
-    expect((await app.inject({ method: 'PUT', url: URL, payload: { kidase: NONE, kidan: NONE, showKidan: false } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'PATCH', url: URL, payload: { kidase: NONE, kidan: NONE, showKidan: false } })).statusCode).toBe(401);
   });
 
   it('changes nothing until something is set', async () => {
@@ -59,12 +59,13 @@ describe('website settings', () => {
     expect(await render('kidan')).toMatchObject({ color: '#0B1D3A', shown: ['Lang1', 'Lang2'] });
   });
 
-  it('refuses a bad colour, an unknown language or a missing part, and keeps the old settings', async () => {
+  it('refuses a bad colour, an unknown language or an empty change, and keeps the old settings', async () => {
     for (const bad of [
       { kidase: NONE, kidan: { ...NONE, background: 'red' }, showKidan: true },
       { kidase: NONE, kidan: { ...NONE, background: '#123456;x' }, showKidan: true },
       { kidase: NONE, kidan: { ...NONE, languages: ['Klingon'] }, showKidan: true },
-      { kidan: NONE, showKidan: true },
+      { kidan: {} },
+      {},
     ]) expect((await save(bad)).statusCode).toBe(400);
     expect((await app.inject({ method: 'GET', url: URL, headers })).json().settings).toEqual({ kidase: NONE, kidan: NONE, showKidan: true });
   });
@@ -81,6 +82,14 @@ describe('website settings', () => {
     expect(await render('kidan')).toMatchObject({ color: '#2E0A12', shown: ['Lang1', 'Lang4'] });
     // The page still sees the template's own colour, to offer going back to it.
     expect((await app.inject({ method: 'GET', url: URL, headers })).json().samples.kidan).toMatchObject({ capacity: 2, template: { background: { color: '#0B1D3A' } }, block: { Lang4: 'c' } });
+  });
+
+  it('changes only what is sent, so an older page cannot undo a newer save', async () => {
+    await save({ kidase: NONE, kidan: NONE, showKidan: true });
+    await save({ kidase: { background: '#0A2A1C' } });
+    await save({ kidan: { languages: ['Lang4'] } });
+    const res = await save({ kidan: { background: '#2E0A12' } });
+    expect(res.json().settings).toEqual({ kidase: { background: '#0A2A1C', languages: [] }, kidan: { background: '#2E0A12', languages: ['Lang4'] }, showKidan: true });
   });
 
   it('falls back to the presentation when none of the chosen languages exist', async () => {
