@@ -16,8 +16,10 @@ interface Props {
   onAdmin: (token: string) => void;
   /** Token of a password reset link the page was opened with. */
   resetToken: string | null;
-  /** A new session after signing in, up or saving; null after signing out. */
+  /** A new session after signing in, up or saving; null after deleting the profile. */
   onSession: (s: ChurchSession | null) => void;
+  /** Also ends an admin session in this browser. */
+  onSignOut: () => void;
   /** The server no longer accepts the session. */
   onSessionEnded: () => void;
   sessionEnded: boolean;
@@ -43,7 +45,7 @@ const small: React.CSSProperties = { ...outline, width: 34, height: 34, padding:
 const pair: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 16 };
 const EMPTY: ChurchProfile = { churchName: '', country: '', city: '', prayerCountry: 'et', languages: [] };
 
-export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmin, resetToken, onSession, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
+export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmin, resetToken, onSession, onSignOut, onSessionEnded, sessionEnded, onOpen, onBack, uiLang, isDark, languages, capacity }) => {
   const t = CHURCH_T[uiLang];
   const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'signin');
   const session = askSignIn ? null : stored;
@@ -58,7 +60,7 @@ export const ChurchPage: React.FC<Props> = ({ session: stored, askSignIn, onAdmi
       <main style={{ maxWidth: 620, margin: '0 auto', padding: '20px 16px 100px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
           <button className="outline-btn" onClick={onBack} style={outline}><I.ChevronLeft size={15} /> {t.back}</button>
-          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); setCreated(false); onSession(null); }} style={outline}><I.LogOut /> {t.signOut}</button>}
+          {session && mode !== 'reset' && <button className="outline-btn" onClick={() => { setUnsaved(null); setCreated(false); onSignOut(); }} style={outline}><I.LogOut /> {t.signOut}</button>}
         </div>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: '24px 0 4px' }}>{session && mode !== 'reset' ? session.church.profile.churchName : mode === 'signin' ? t.signIn : mode === 'signup' ? t.newHere : mode === 'forgot' ? t.forgotTitle : t.resetTitle}</h1>
         {mode === 'reset'
