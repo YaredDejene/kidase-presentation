@@ -4,6 +4,8 @@ import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { brotliDecompress } from 'node:zlib';
 import jwt from '@fastify/jwt';
 import swagger from '@fastify/swagger';
 import scalarApiReference from '@scalar/fastify-api-reference';
@@ -19,10 +21,14 @@ import { registerChurchRoutes } from './church';
 import { applySiteSettings, getSiteSettings, saveSiteSettings, siteSettingsChangeSchema, type SiteSettingsChange } from './siteSettings';
 import type { SendEmail } from './email';
 
+class RenderFailed extends Error {}
+
 export interface BuildAppOptions {
   repos: Repositories;
   db: Db;
   renderMaxAge?: number;
+  /** How long (ms) the content version is remembered between database checks; 0 checks on every request. */
+  versionTtl?: number;
   rateLimitMax?: number;
   adminEmail?: string;
   adminPassword?: string;
@@ -43,6 +49,8 @@ const LANG_CODE: Partial<Record<LangSlot, string>> = {
 function langCodes(p: Presentation): string[] {
   return LANG_SLOTS.filter(s => p.languageMap[s]).map(s => LANG_CODE[s] ?? p.languageMap[s]!.toLowerCase());
 }
+
+const decompress = promisify(brotliDecompress);
 
 const langSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-');
 
@@ -76,6 +84,20 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Part of every render ETag so a new build invalidates what browsers kept under stale-while-revalidate.
   const build = Date.now().toString(36);
   const maxAge = opts.renderMaxAge ?? 60;
+  let known: { version: Promise<number>; until: number } | undefined;
+  /** Spares the database a read per request. Another process's publish shows after at most versionTtl, our own at once. */
+  function contentVersion(): Promise<number> {
+    if (known && Date.now() < known.until) return known.version;
+    const entry = { version: getContentVersion(opts.db), until: Date.now() + (opts.versionTtl ?? 0) };
+    known = entry;
+    entry.version.catch(() => { if (known === entry) known = undefined; });
+    return entry.version;
+  }
+  async function raiseContentVersion(): Promise<number> {
+    const version = await bumpContentVersion(opts.db);
+    known = undefined;
+    return version;
+  }
   const adminEmail = opts.adminEmail ?? 'admin@church.org';
   const adminPassword = opts.adminPassword ?? 'changeme';
   const appVersion = opts.appVersion ?? '1.0.3';
@@ -124,6 +146,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     reply.header('Cache-Control', `public, max-age=${maxAge}, s-maxage=3600, stale-while-revalidate=86400`);
   }
 
+  /** Serves JSON under an ETag made of its key, from the in-process cache when warm. */
+  async function sendCached(req: FastifyRequest, reply: FastifyReply, key: string, produce: () => Promise<unknown>, headers = cacheHeaders) {
+    const etag = `"${key}"`;
+    // Cloudflare marks the tag weak (W/) when it compresses a response itself; it still names the same content.
+    if (req.headers['if-none-match']?.replace(/^W\//, '') === etag) {
+      headers(reply, etag);
+      return reply.code(304).send();
+    }
+    const body = await cache.getOrCreate(key, async () => JSON.stringify(await produce()));
+    headers(reply, etag);
+    reply.header('content-type', 'application/json; charset=utf-8').header('vary', 'accept-encoding');
+    if (/\bbr\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(String(req.headers['accept-encoding'] ?? ''))) return reply.header('content-encoding', 'br').send(body);
+    return reply.send((await decompress(body)).toString()); // the compress plugin takes it from here
+  }
+
   app.get('/api/v1/health', { schema: { tags: ['public'], summary: 'Health check' } }, async () => ({ ok: true }));
 
   /** Primary first (then active), so the viewer's default matches desktop bootstrap. */
@@ -136,26 +173,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   app.get('/api/v1/presentations', {
     schema: { tags: ['public'], summary: 'List the presentation catalog for the picker' },
   }, async (req, reply) => {
-    const cv = await getContentVersion(opts.db);
+    const cv = await contentVersion();
     const repos = repoCache.atVersion(cv);
-    const etag = `"plist:${cv}"`;
-    if (req.headers['if-none-match'] === etag) {
-      cacheHeaders(reply, etag);
-      return reply.code(304).send();
-    }
-    const { showKidan, showMahlet } = await getSiteSettings(opts.db);
-    const shown = { kidase: true, kidan: showKidan, mahlet: showMahlet };
-    const all = (await catalog(repos)).filter(p => shown[serviceOf(p.type)]);
-    const list = await Promise.all(all.map(async p => ({
-      id: p.id,
-      name: p.name,
-      type: p.type,
-      slideCount: await repos.slide.count(p.id),
-      langs: langCodes(p),
-      languages: getOrderedLanguages(p.languageSettings, p.languageMap),
-    })));
-    cacheHeaders(reply, etag);
-    return list;
+    return sendCached(req, reply, `${cv}.${build}:plist`, async () => {
+      const { showKidan, showMahlet } = await getSiteSettings(opts.db);
+      const shown = { kidase: true, kidan: showKidan, mahlet: showMahlet };
+      const all = (await catalog(repos)).filter(p => shown[serviceOf(p.type)]);
+      return Promise.all(all.map(async p => ({
+        id: p.id,
+        name: p.name,
+        type: p.type,
+        slideCount: await repos.slide.count(p.id),
+        langs: langCodes(p),
+        languages: getOrderedLanguages(p.languageSettings, p.languageMap),
+      })));
+    });
   });
 
   // Viewer config meta for one presentation.
@@ -166,10 +198,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       params: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     },
   }, async (req, reply) => {
-    const cv = await getContentVersion(opts.db);
+    const cv = await contentVersion();
     const repos = repoCache.atVersion(cv);
     const etag = `"pmeta:${cv}:${req.params.id}"`;
-    if (req.headers['if-none-match'] === etag) {
+    if (req.headers['if-none-match']?.replace(/^W\//, '') === etag) {
       cacheHeaders(reply, etag);
       return reply.code(304).send();
     }
@@ -215,7 +247,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
     async (req, reply) => {
       const { id } = req.params;
-      const date = req.query.date;
+      // Named even when it is today, or the cached answer would still be served tomorrow.
+      const date = req.query.date ?? new Date().toISOString().slice(0, 10);
       const mehella = req.query.mehella === '1' || req.query.mehella === 'true';
       const country = req.query.country;
       const line = req.query.line || undefined;
@@ -225,74 +258,38 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       const readingChoice = Object.fromEntries((req.query.readings ?? '').split(',').filter(Boolean)
         .map(p => p.split(':')).filter(([, n]) => Number(n) > 0).map(([k, n]) => [k, Number(n)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
       const readingsKey = Object.entries(readingChoice).map(([k, n]) => `${k}${n}`).join('.');
-      const cv = await getContentVersion(opts.db);
+      const cv = await contentVersion();
       repoCache.atVersion(cv);
-      const fullKey = `${cv}.${build}:${id}:${date ?? ''}:${mehella ? 1 : 0}:${country ?? ''}:${readingsKey}:${encodeURIComponent(line ?? '')}${keepNames ? ':n' : ''}${keepExtras ? ':x' : ''}`;
+      const fullKey = `${cv}.${build}:${id}:${date}:${mehella ? 1 : 0}:${country ?? ''}:${readingsKey}:${encodeURIComponent(line ?? '')}${keepNames ? ':n' : ''}${keepExtras ? ':x' : ''}`;
       const limit = req.query.limit;
       const langs = req.query.langs;
       const key = fullKey + (langs ? `:g${encodeURIComponent(langs)}` : '') + (limit ? `:l${limit}` : '');
-      const etag = `"${key}"`;
 
-      if (req.headers['if-none-match'] === etag) {
-        cacheHeaders(reply, etag);
-        return reply.code(304).send();
-      }
-
-      const cached = cache.get(key);
-      if (cached) {
-        cacheHeaders(reply, cached.etag);
-        reply.header('content-type', 'application/json; charset=utf-8');
-        return reply.send(cached.body);
-      }
-
-      // A limited or language-trimmed response is cut from the full one, so they all share a single render.
-      let full = cache.get(fullKey)?.body;
-      if (!full) {
-        let result;
-        try {
-          result = await renderService.render({ presentationId: id, date, isMehella: mehella, country, readingChoice, line, keepNames, keepExtras });
-        } catch {
-          return reply.code(404).send({ error: 'Presentation not found' });
-        }
+      const renderFull = async () => {
+        let result = await renderService.render({ presentationId: id, date, isMehella: mehella, country, readingChoice, line, keepNames, keepExtras })
+          .catch(() => { throw new RenderFailed(); });
         result = applySiteSettings(result, await getSiteSettings(opts.db), await repoCache.repos.template.getAll());
-        full = JSON.stringify({ ...result, totalSlides: result.slides.length, dataVersion: String(cv) });
-        cache.set(fullKey, { etag: `"${fullKey}"`, body: full });
-      }
-
-      let body = full;
-      if (limit || langs) {
-        let parsed = JSON.parse(full);
+        return { ...result, totalSlides: result.slides.length, dataVersion: String(cv) };
+      };
+      // A limited or language-trimmed response is cut from the full one, so they all share a single render.
+      const cutFromFull = async () => {
+        const full = await cache.getOrCreate(fullKey, async () => JSON.stringify(await renderFull()));
+        let parsed = JSON.parse((await decompress(full)).toString());
         if (limit) parsed = { ...parsed, slides: parsed.slides.slice(0, limit) };
-        if (langs) parsed = withLanguages(parsed, langs);
-        body = JSON.stringify(parsed);
-        cache.set(key, { etag, body });
+        return langs ? withLanguages(parsed, langs) : parsed;
+      };
+      try {
+        return await sendCached(req, reply, key, limit || langs ? cutFromFull : renderFull);
+      } catch (e) {
+        if (e instanceof RenderFailed) return reply.code(404).send({ error: 'Presentation not found' });
+        throw e;
       }
-      cacheHeaders(reply, etag);
-      reply.header('content-type', 'application/json; charset=utf-8');
-      return reply.send(body);
     },
   );
 
   // ---- Lectionary readings for the mobile app ----
   const MAX_RANGE_DAYS = 400;
   const dateDesc = { type: 'string', description: 'YYYY-MM-DD' } as const;
-
-  /** Serves a JSON body under the content-version ETag, replaying the in-process cache when warm. */
-  async function sendCached(req: FastifyRequest, reply: FastifyReply, key: string, produce: () => Promise<unknown>) {
-    const etag = `"${key}"`;
-    if (req.headers['if-none-match'] === etag) {
-      cdnCacheHeaders(reply, etag);
-      return reply.code(304).send();
-    }
-    let entry = cache.get(key);
-    if (!entry) {
-      entry = { etag, body: JSON.stringify(await produce()) };
-      cache.set(key, entry);
-    }
-    cdnCacheHeaders(reply, etag);
-    reply.header('content-type', 'application/json; charset=utf-8');
-    return reply.send(entry.body);
-  }
 
   app.get<{ Querystring: { date?: string; from?: string; to?: string } }>('/api/v1/readings', {
     schema: {
@@ -309,18 +306,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
   }, async (req, reply) => {
     const { from, to } = req.query;
-    const cv = await getContentVersion(opts.db);
+    const cv = await contentVersion();
     repoCache.atVersion(cv);
     if (from || to) {
       const start = from ? parseIsoDate(from) : null;
       const end = to ? parseIsoDate(to) : null;
       if (!start || !end || end < start) return reply.code(400).send({ error: 'from and to must be valid YYYY-MM-DD dates, from first' });
       if ((end.getTime() - start.getTime()) / 86_400_000 >= MAX_RANGE_DAYS) return reply.code(400).send({ error: `Range longer than ${MAX_RANGE_DAYS} days` });
-      return sendCached(req, reply, `${cv}.${build}:readings:${from}..${to}`, async () => ({ days: await readingsService.getRange(from!, to!) }));
+      return sendCached(req, reply, `${cv}.${build}:readings:${from}..${to}`, async () => ({ days: await readingsService.getRange(from!, to!) }), cdnCacheHeaders);
     }
     const date = req.query.date ?? new Date().toISOString().slice(0, 10);
     if (!parseIsoDate(date)) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
-    return sendCached(req, reply, `${cv}.${build}:readings:${date}`, () => readingsService.getDay(date));
+    return sendCached(req, reply, `${cv}.${build}:readings:${date}`, () => readingsService.getDay(date), cdnCacheHeaders);
   });
 
   // The days of one Ethiopian year that have a Mahlet, with the presentation for each. kenat fails from 2062 on, hence the maximum.
@@ -331,24 +328,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
   }, async (req, reply) => {
     const { year } = req.query;
-    const cv = await getContentVersion(opts.db);
+    const cv = await contentVersion();
     repoCache.atVersion(cv);
-    const etag = `"${cv}.${build}:mahlet:${year}"`;
-    cacheHeaders(reply, etag);
-    if (req.headers['if-none-match'] === etag) return reply.code(304).send();
-    const cached = cache.get(etag);
-    if (cached) return reply.header('content-type', 'application/json; charset=utf-8').send(cached.body);
-    const days = (await getSiteSettings(opts.db)).showMahlet ? await mahletService.getYear(year) : [];
-    cache.set(etag, { etag, body: JSON.stringify({ days }) });
-    return { days };
+    return sendCached(req, reply, `${cv}.${build}:mahlet:${year}`, async () =>
+      ({ days: (await getSiteSettings(opts.db)).showMahlet ? await mahletService.getYear(year) : [] }));
   });
 
   app.get('/api/v1/languages', {
     schema: { tags: ['public'], summary: 'Languages that carry verse text, each named in its own script' },
   }, async (req, reply) => {
-    const cv = await getContentVersion(opts.db);
+    const cv = await contentVersion();
     repoCache.atVersion(cv);
-    return sendCached(req, reply, `${cv}.${build}:languages`, async () => ({ languages: await readingsService.getLanguages() }));
+    return sendCached(req, reply, `${cv}.${build}:languages`, async () => ({ languages: await readingsService.getLanguages() }), cdnCacheHeaders);
   });
 
   // ---- Admin (JWT-protected) ----
@@ -404,7 +395,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const end = parseIsoDate(to);
     if (!start || !end || end < start) return reply.code(400).send({ error: 'from and to must be valid YYYY-MM-DD dates, from first' });
     if ((end.getTime() - start.getTime()) / 86_400_000 >= MAX_RANGE_DAYS) return reply.code(400).send({ error: `Range longer than ${MAX_RANGE_DAYS} days` });
-    repoCache.atVersion(await getContentVersion(opts.db));
+    repoCache.atVersion(await contentVersion());
     return { days: await readingsService.getLineOverlaps(from, to) };
   });
 
@@ -425,7 +416,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       return reply.code(400).send({ error: 'This backup has no slides. Nothing was changed.' });
     }
     const counts = await importKidaseBackup(opts.db, req.body);
-    const contentVersion = await bumpContentVersion(opts.db);
+    const contentVersion = await raiseContentVersion();
     return { counts, contentVersion };
   });
 
@@ -479,7 +470,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     preHandler: requireAdmin,
     schema: { tags: ['admin'], summary: 'Website settings, with a sample slide of each service', security: [{ bearerAuth: [] }] },
   }, async () => {
-    const repos = repoCache.atVersion(await getContentVersion(opts.db));
+    const repos = repoCache.atVersion(await contentVersion());
     const [settings, kidase, kidan, mahlet] = await Promise.all([getSiteSettings(opts.db), serviceSample(repos, 'kidase'), serviceSample(repos, 'kidan'), mahletSample(repos)]);
     return { settings, samples: { kidase, kidan, mahlet } };
   });
@@ -489,7 +480,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     schema: { tags: ['admin'], summary: 'Change website settings; what is left out stays as it is', security: [{ bearerAuth: [] }], body: siteSettingsChangeSchema },
   }, async req => {
     await saveSiteSettings(opts.db, req.body);
-    await bumpContentVersion(opts.db);
+    await raiseContentVersion();
     return { settings: await getSiteSettings(opts.db) };
   });
 

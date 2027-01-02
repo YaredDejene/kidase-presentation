@@ -320,19 +320,20 @@ export class RenderService {
     baseCtxArgs: Omit<BuildContextArgs, 'slide'>,
     hiddenIds: Set<string>,
   ): void {
+    // The date, holidays and gitsawe are the same for every rule; only the slide differs.
+    const base = buildContext(baseCtxArgs);
     for (const ruleDef of rules) {
       try {
         const ruleEntry: RuleEntry = JSON.parse(ruleDef.ruleJson);
         if (ruleDef.scope === 'slide') {
           const targets = ruleDef.slideId ? slides.filter(s => s.id === ruleDef.slideId) : slides;
           for (const slide of targets) {
-            const ctx: RuleContext = buildContext({ ...baseCtxArgs, slide });
+            const ctx: RuleContext = { ...base, slide: { ...slide } };
             const result = ruleEngine.evaluateRule(ruleEntry, ctx);
             if (result.outcome.visible === false) hiddenIds.add(slide.id);
           }
         } else {
-          const ctx: RuleContext = buildContext(baseCtxArgs);
-          ruleEngine.evaluateRule(ruleEntry, ctx);
+          ruleEngine.evaluateRule(ruleEntry, base);
         }
       } catch {
         // Skip malformed rules (parity with desktop, which logs and continues)

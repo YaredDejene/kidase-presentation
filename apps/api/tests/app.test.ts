@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { MongoClient, Db } from 'mongodb';
 import type { FastifyInstance } from 'fastify';
@@ -164,6 +165,39 @@ describe('public API', () => {
     expect(afterBump.statusCode).toBe(200);
     expect(afterBump.headers.etag).not.toBe(etag);
     expect(afterBump.json().dataVersion).toBe(String(bumped));
+  });
+
+  it('answers 304 to a weak ETag on every cached route', async () => {
+    for (const url of ['/api/v1/presentations', '/api/v1/presentations/p1', '/api/v1/presentations/p1/render?date=2026-06-25', '/api/v1/mahlet?year=2019', '/api/v1/languages']) {
+      const { headers } = await app.inject({ method: 'GET', url });
+      const again = await app.inject({ method: 'GET', url, headers: { 'if-none-match': `W/${headers.etag}` } });
+      expect([url, again.statusCode]).toEqual([url, 304]);
+    }
+  });
+
+  it('sends the same render as brotli, gzip or plain', async () => {
+    const get = (encoding?: string) => app.inject({ method: 'GET', url: '/api/v1/presentations/p1/render?date=2026-06-25', headers: encoding ? { 'accept-encoding': encoding } : {} });
+    const plain = await get();
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    const brotli = await get('gzip, br');
+    expect(brotli.headers).toMatchObject({ 'content-encoding': 'br', vary: expect.stringContaining('accept-encoding') });
+    expect(brotliDecompressSync(brotli.rawPayload).toString()).toBe(plain.body);
+    const gzip = await get('gzip, br;q=0');
+    expect(gzip.headers['content-encoding']).toBe('gzip');
+    expect(gunzipSync(gzip.rawPayload).toString()).toBe(plain.body);
+  });
+
+  it('remembers the content version for versionTtl, but shows its own publish at once', async () => {
+    const other = await buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, adminEmail: 'a', adminPassword: 'b' });
+    try {
+      const version = async () => (await other.inject({ method: 'GET', url: '/api/v1/presentations/p1/render?date=2026-06-25' })).json().dataVersion;
+      const first = await version();
+      await bumpContentVersion(db);
+      expect(await version()).toBe(first);
+      const { token } = (await other.inject({ method: 'POST', url: '/api/v1/admin/login', payload: { email: 'a', password: 'b' } })).json();
+      await other.inject({ method: 'PATCH', url: '/api/v1/admin/site-settings', headers: { authorization: `Bearer ${token}` }, payload: { showKidan: true } });
+      expect(await version()).toBe(String(Number(first) + 2));
+    } finally { await other.close(); }
   });
 
   it('GET /:id/render lists matching gitsawe lines and switches with ?line=', async () => {

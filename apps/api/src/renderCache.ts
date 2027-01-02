@@ -1,32 +1,44 @@
-interface Entry {
-  etag: string;
-  body: string;
-}
+import { brotliCompress, constants } from 'node:zlib';
+import { promisify } from 'node:util';
 
-/** Tiny LRU for serialized render payloads, keyed by contentVersion:id:date:mehella. */
+const compress = promisify(brotliCompress);
+
+/**
+ * LRU of brotli-compressed JSON bodies, limited by size rather than count: one Kidase deck is
+ * about 2 MB as a string and 0.1 to 0.3 MB here. Ready to send, so a hit costs no compression.
+ */
 export class RenderCache {
-  private readonly map = new Map<string, Entry>();
-  constructor(private readonly max = 200) {}
+  private readonly map = new Map<string, Buffer>();
+  private readonly pending = new Map<string, Promise<Buffer>>();
+  private bytes = 0;
+  constructor(private readonly maxBytes = 64 * 1024 * 1024) {}
 
-  get(key: string): Entry | undefined {
-    const v = this.map.get(key);
-    if (v) {
+  /** Requests for the same missing key wait for one `produce`. A failure is not kept. */
+  async getOrCreate(key: string, produce: () => Promise<string>): Promise<Buffer> {
+    const hit = this.map.get(key);
+    if (hit) {
       // refresh recency
       this.map.delete(key);
-      this.map.set(key, v);
+      this.map.set(key, hit);
+      return hit;
     }
-    return v;
+    let job = this.pending.get(key);
+    if (!job) {
+      job = this.create(key, produce).finally(() => this.pending.delete(key));
+      this.pending.set(key, job);
+    }
+    return job;
   }
 
-  set(key: string, entry: Entry): void {
-    if (this.map.size >= this.max) {
-      const oldest = this.map.keys().next().value;
-      if (oldest !== undefined) this.map.delete(oldest);
+  private async create(key: string, produce: () => Promise<string>): Promise<Buffer> {
+    const body = await compress(await produce(), { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } });
+    this.map.set(key, body);
+    this.bytes += body.length;
+    for (const [oldest, { length }] of this.map) {
+      if (this.bytes <= this.maxBytes) break;
+      this.map.delete(oldest);
+      this.bytes -= length;
     }
-    this.map.set(key, entry);
-  }
-
-  clear(): void {
-    this.map.clear();
+    return body;
   }
 }
