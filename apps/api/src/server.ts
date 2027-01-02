@@ -14,6 +14,7 @@ const app = await buildApp({
   db,
   renderMaxAge: cfg.renderMaxAge,
   versionTtl: 5000,
+  buildId: process.env.BUILD_ID,
   rateLimitMax: cfg.rateLimitMax,
   adminEmail: cfg.adminEmail,
   adminPassword: cfg.adminPassword,

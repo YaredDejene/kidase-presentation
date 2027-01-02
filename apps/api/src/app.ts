@@ -29,6 +29,8 @@ export interface BuildAppOptions {
   renderMaxAge?: number;
   /** How long (ms) the content version is remembered between database checks; 0 checks on every request. */
   versionTtl?: number;
+  /** Names the release, the same in every pod, so they agree on ETags and slide addresses. Defaults to the start time. */
+  buildId?: string;
   rateLimitMax?: number;
   adminEmail?: string;
   adminPassword?: string;
@@ -82,7 +84,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const mahletService = new MahletService(repoCache.repos);
   const cache = new RenderCache();
   // Part of every render ETag so a new build invalidates what browsers kept under stale-while-revalidate.
-  const build = Date.now().toString(36);
+  const build = opts.buildId || Date.now().toString(36);
   const maxAge = opts.renderMaxAge ?? 60;
   let known: { version: Promise<number>; until: number } | undefined;
   /** Spares the database a read per request. Another process's publish shows after at most versionTtl, our own at once. */
@@ -92,6 +94,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     known = entry;
     entry.version.catch(() => { if (known === entry) known = undefined; });
     return entry.version;
+  }
+  /** The version a page asks for can be ahead of ours when another pod has just published; then the database is read again. */
+  async function contentVersionFor(asked: string | undefined): Promise<number> {
+    const version = await contentVersion();
+    if (!asked || !(parseInt(asked, 10) > version)) return version;
+    known = undefined;
+    return contentVersion();
   }
   async function raiseContentVersion(): Promise<number> {
     const version = await bumpContentVersion(opts.db);
@@ -140,6 +149,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     reply.header('ETag', etag);
     reply.header('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=86400`);
   }
+  /** For an address that names the version it shows: its content never changes, so browsers and the CDN keep it. */
+  function foreverHeaders(reply: FastifyReply, etag: string): void {
+    reply.header('ETag', etag);
+    reply.header('Cache-Control', 'public, max-age=2592000, immutable');
+  }
+  /** The address names another version than the one sent, so nobody may keep this answer under it. */
+  function noStoreHeaders(reply: FastifyReply, etag: string): void {
+    reply.header('ETag', etag);
+    reply.header('Cache-Control', 'no-store');
+  }
   /** Readings change only with a content edit; let the CDN hold them for an hour so spikes never reach the pod. */
   function cdnCacheHeaders(reply: FastifyReply, etag: string): void {
     reply.header('ETag', etag);
@@ -156,7 +175,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }
     const body = await cache.getOrCreate(key, async () => JSON.stringify(await produce()));
     headers(reply, etag);
-    reply.header('content-type', 'application/json; charset=utf-8').header('vary', 'accept-encoding');
+    reply.header('content-type', 'application/json; charset=utf-8').header('vary', [reply.getHeader('vary'), 'accept-encoding'].filter(Boolean).join(', '));
     if (/\bbr\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(String(req.headers['accept-encoding'] ?? ''))) return reply.header('content-encoding', 'br').send(body);
     return reply.send((await decompress(body)).toString()); // the compress plugin takes it from here
   }
@@ -175,6 +194,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   }, async (req, reply) => {
     const cv = await contentVersion();
     const repos = repoCache.atVersion(cv);
+    // Viewers put this in the address of the slides (`v`).
+    reply.header('x-content-version', `${cv}.${build}`);
     return sendCached(req, reply, `${cv}.${build}:plist`, async () => {
       const { showKidan, showMahlet } = await getSiteSettings(opts.db);
       const shown = { kidase: true, kidan: showKidan, mahlet: showMahlet };
@@ -222,7 +243,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   // The heavy, deterministic, cacheable render.
-  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country; readings?: string; line?: string; limit?: number; langs?: string; names?: 'keep'; extraNames?: 'keep' } }>(
+  app.get<{ Params: { id: string }; Querystring: { date?: string; mehella?: string; country?: Country; readings?: string; line?: string; limit?: number; langs?: string; names?: 'keep'; extraNames?: 'keep'; v?: string } }>(
     '/api/v1/presentations/:id/render',
     {
       schema: {
@@ -240,6 +261,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
             limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Return only the first N slides (everything else is complete); totalSlides gives the full count' },
             names: { type: 'string', enum: ['keep'], description: 'Leave @CHURCH_NAME, @ARCHBISHOP_NAME and @PATRIARCH_NAME in the text for the viewer to fill, so every church shares one cached render' },
             extraNames: { type: 'string', enum: ['keep'], description: 'Leave @COUNTRY_NAME and @HEAD_NAME in the text too. Separate from `names`, whose older callers do not fill them' },
+            v: { type: 'string', maxLength: 60, description: 'The `x-content-version` header of the presentation list. While it is current and `date` is given, the answer may be cached for good' },
             langs: { type: 'string', maxLength: 300, description: 'Send slide text only for these languages, by slot or name, e.g. "Lang1,Lang3" or "geez,tigrinya"; "default" for the presentation\'s own selection. Omit for every language. `includedSlots` in the response lists what was sent.' },
           },
         },
@@ -258,8 +280,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       const readingChoice = Object.fromEntries((req.query.readings ?? '').split(',').filter(Boolean)
         .map(p => p.split(':')).filter(([, n]) => Number(n) > 0).map(([k, n]) => [k, Number(n)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
       const readingsKey = Object.entries(readingChoice).map(([k, n]) => `${k}${n}`).join('.');
-      const cv = await contentVersion();
+      const { v } = req.query;
+      const cv = await contentVersionFor(v);
       repoCache.atVersion(cv);
+      const headers = !v ? cacheHeaders : v === `${cv}.${build}` && req.query.date ? foreverHeaders : noStoreHeaders;
       const fullKey = `${cv}.${build}:${id}:${date}:${mehella ? 1 : 0}:${country ?? ''}:${readingsKey}:${encodeURIComponent(line ?? '')}${keepNames ? ':n' : ''}${keepExtras ? ':x' : ''}`;
       const limit = req.query.limit;
       const langs = req.query.langs;
@@ -279,9 +303,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         return langs ? withLanguages(parsed, langs) : parsed;
       };
       try {
-        return await sendCached(req, reply, key, limit || langs ? cutFromFull : renderFull);
+        return await sendCached(req, reply, key, limit || langs ? cutFromFull : renderFull, headers);
       } catch (e) {
-        if (e instanceof RenderFailed) return reply.code(404).send({ error: 'Presentation not found' });
+        if (e instanceof RenderFailed) return reply.code(404).header('Cache-Control', 'no-store').send({ error: 'Presentation not found' });
         throw e;
       }
     },

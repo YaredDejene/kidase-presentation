@@ -187,6 +187,35 @@ describe('public API', () => {
     expect(gunzipSync(gzip.rawPayload).toString()).toBe(plain.body);
   });
 
+  it('lets a render be kept for good only under the version it shows', async () => {
+    const version = async () => (await app.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version'] as string;
+    const get = async (query: string) => (await app.inject({ method: 'GET', url: `/api/v1/presentations/p1/render?${query}` })).headers['cache-control'];
+    const v = await version();
+    expect(await get(`date=2026-06-25&v=${v}`)).toBe('public, max-age=2592000, immutable');
+    expect(await get(`v=${v}`)).toBe('no-store'); // "today" changes
+    expect(await get(`date=2026-06-25&v=${v}x`)).toBe('no-store'); // another release
+    expect(await get('date=2026-06-25')).toContain('max-age=60');
+    expect((await app.inject({ method: 'GET', url: `/api/v1/presentations/nope/render?date=2026-06-25&v=${v}` })).headers['cache-control']).toBe('no-store');
+    await bumpContentVersion(db);
+    expect(await version()).not.toBe(v);
+    expect(await get(`date=2026-06-25&v=${v}`)).toBe('no-store');
+  });
+
+  it('two pods of one release agree, also right after the other one published', async () => {
+    const pod = () => buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, buildId: 'abc' });
+    const [a, b] = [await pod(), await pod()];
+    try {
+      await a.inject({ method: 'GET', url: '/api/v1/presentations' }); // a remembers the old version
+      await bumpContentVersion(db);
+      const v = (await b.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version'];
+      const url = `/api/v1/presentations/p1/render?date=2026-06-25&v=${v}`;
+      const [fromA, fromB] = [await a.inject({ method: 'GET', url }), await b.inject({ method: 'GET', url })];
+      expect(fromA.headers['cache-control']).toContain('immutable');
+      expect(fromA.headers.etag).toBe(fromB.headers.etag);
+      expect(`${fromA.json().dataVersion}.abc`).toBe(v);
+    } finally { await a.close(); await b.close(); }
+  });
+
   it('remembers the content version for versionTtl, but shows its own publish at once', async () => {
     const other = await buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, adminEmail: 'a', adminPassword: 'b' });
     try {

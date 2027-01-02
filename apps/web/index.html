@@ -12,6 +12,19 @@
     <!-- Start the presentation list while the app bundle downloads instead of after it runs. -->
     <!-- The no-op catch only silences the console if it fails; the app still sees the error when it awaits. -->
     <script>(window.__presentations = fetch('/api/v1/presentations', { cache: 'no-cache' })).catch(function () {});</script>
+    <!-- The same for the Mahlet days around the opening date. Ethiopian year: a new one starts on 11 September, or the 12th before a leap year. -->
+    <script>
+      if (/^\/mahlet\/?$/.test(location.pathname)) {
+        var link = /[?&]date=(\d{4})-(\d\d)-(\d\d)/.exec(location.search), now = new Date();
+        var y = link ? +link[1] : now.getFullYear(), day = link ? link[2] * 100 + +link[3] : (now.getMonth() + 1) * 100 + now.getDate();
+        var year = y - (day >= ((y + 1) % 4 ? 911 : 912) ? 7 : 8);
+        window.__mahlet = {};
+        [year - 1, year, year + 1].forEach(function (n) {
+          var url = '/api/v1/mahlet?year=' + n;
+          (window.__mahlet[url] = fetch(url, { cache: 'no-cache' })).catch(function () {});
+        });
+      }
+    </script>
     <link rel="canonical" href="https://kidase.org/" />
     <meta name="theme-color" content="#5E1620" />
 
