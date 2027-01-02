@@ -66,6 +66,9 @@
   "name": "Name",
   "type": "Type",
   "allTypes": "ሁሉም ዓይነቶች",
+  "previousPage": "ቀዳሚ",
+  "nextPage": "ቀጣይ",
+  "pageOf": "ገጽ {{page}} ከ {{pages}}",
   "slides": "Slides",
   "languages": "Languages",
 

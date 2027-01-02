@@ -58,6 +58,7 @@
   font-weight: 500;
 }
 
+.manager-search,
 .manager-type-filter {
   height: 32px;
   padding: 0 8px;
@@ -66,6 +67,54 @@
   background: #1a1a1a;
   color: #ddd;
   font-size: 13px;
+}
+
+.manager-search {
+  width: 220px;
+}
+
+/* Sortable column title: looks like the plain title it replaces */
+.manager-sort {
+  display: inline-flex;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.manager-sort:hover,
+.manager-table th[aria-sort] {
+  color: #ddd;
+}
+
+.manager-sort span {
+  width: 10px;
+  font-size: 10px;
+  line-height: inherit;
+}
+
+.manager-pages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid #222;
+  color: #888;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.manager-pages .manager-btn {
+  background-color: #2a2a2a;
+}
+
+.manager-pages .manager-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .manager-btn-import {

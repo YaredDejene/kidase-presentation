@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Presentation } from '@kidase/shared/domain/entities/Presentation';
 import { findDefaultTemplate } from '@kidase/shared/domain/entities/Template';
 import { presentationService } from '../../services';
 import { usePresentation } from '../../hooks/usePresentation';
@@ -10,17 +9,19 @@ import { formatDate } from '@kidase/shared/domain/formatting';
 import { toast } from '../../store/toastStore';
 import { open } from '@tauri-apps/plugin-dialog';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { PAGE_SIZE, languageNames, nextSort, selectRows, type ListView, type PresentationRow, type SortKey } from './kidaseList';
 import '../../styles/manager.css';
 
-interface PresentationRow {
-  presentation: Presentation;
-  slideCount: number;
-}
+const COLUMNS: SortKey[] = ['name', 'type', 'slides', 'languages', 'created', 'lastUpdated'];
+/** Opening a kidase leaves this page, so the view is kept for coming back to the same place. */
+let lastView: ListView = { search: '', type: '', sort: null, page: 0 };
 
 export const KidaseManager: React.FC = () => {
   const { t } = useTranslation('manager');
   const [rows, setRows] = useState<PresentationRow[]>([]);
-  const [typeFilter, setTypeFilter] = useState('');
+  const [view, setView] = useState(lastView);
+  useEffect(() => { lastView = view; }, [view]);
+  const tableRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
@@ -142,14 +143,17 @@ export const KidaseManager: React.FC = () => {
   }, [importConflict, loadPresentations, loadPresentation, t]);
 
 
-  const getLanguages = (p: Presentation) => {
-    const langs = Object.values(p.languageMap).filter(Boolean);
-    return langs.length > 0 ? langs.join(', ') : '--';
-  };
-
   const types = [...new Set(rows.map(r => r.presentation.type))].sort();
   // A type whose last presentation is gone no longer filters.
-  const shown = types.includes(typeFilter) ? rows.filter(r => r.presentation.type === typeFilter) : rows;
+  const type = types.includes(view.type) ? view.type : '';
+  const shown = selectRows(rows, { ...view, type }, currentPresentation?.id);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  // Deleting can empty the last page.
+  const page = Math.min(view.page, pages - 1);
+  const change = (next: Partial<ListView>) => {
+    setView(v => ({ ...v, page: 0, ...next }));
+    tableRef.current?.scrollTo({ top: 0 });
+  };
 
   if (isLoading) {
     return <div className="manager-loading">{t('common:loading')}</div>;
@@ -166,8 +170,16 @@ export const KidaseManager: React.FC = () => {
           </span>
         </div>
         <div className="manager-toolbar-right">
+          <input
+            type="search"
+            className="manager-search"
+            placeholder={t('common:search')}
+            aria-label={t('common:search')}
+            value={view.search}
+            onChange={e => change({ search: e.target.value })}
+          />
           {types.length > 1 && (
-            <select className="manager-type-filter" aria-label={t('type')} value={shown === rows ? '' : typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+            <select className="manager-type-filter" aria-label={t('type')} value={type} onChange={e => change({ type: e.target.value })}>
               <option value="">{t('allTypes')}</option>
               {types.map(type => <option key={type} value={type}>{type}</option>)}
             </select>
@@ -184,26 +196,31 @@ export const KidaseManager: React.FC = () => {
           <p>{t('noKidases')}</p>
           <p>{t('importToStart')}</p>
         </div>
+      ) : shown.length === 0 ? (
+        <div className="manager-empty">
+          <p>{t('common:noResults')}</p>
+        </div>
       ) : (
-        <div className="manager-table-wrapper">
+        <div className="manager-table-wrapper" ref={tableRef}>
           <table className="manager-table">
             <thead>
               <tr>
-                <th>{t('name')}</th>
-                <th>{t('type')}</th>
-                <th>{t('slides')}</th>
-                <th>{t('languages')}</th>
-                <th>{t('created')}</th>
-                <th>{t('lastUpdated')}</th>
+                {COLUMNS.map(key => {
+                  const direction = view.sort?.key === key ? (view.sort.descending ? 'descending' : 'ascending') : undefined;
+                  return (
+                    <th key={key} aria-sort={direction}>
+                      <button className="manager-sort" onClick={() => change({ sort: nextSort(view.sort, key) })}>
+                        {t(key)}
+                        <span aria-hidden="true">{direction === 'ascending' ? '▲' : direction === 'descending' ? '▼' : ''}</span>
+                      </button>
+                    </th>
+                  );
+                })}
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {[...shown].sort((a, b) => {
-                if (a.presentation.id === currentPresentation?.id) return -1;
-                if (b.presentation.id === currentPresentation?.id) return 1;
-                return 0;
-              }).map(({ presentation: p, slideCount }) => (
+              {shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({ presentation: p, slideCount }) => (
                 <tr
                   key={p.id}
                   className="manager-row"
@@ -217,7 +234,7 @@ export const KidaseManager: React.FC = () => {
                   </td>
                   <td>{p.type}</td>
                   <td>{slideCount}</td>
-                  <td className="manager-cell-langs">{getLanguages(p)}</td>
+                  <td className="manager-cell-langs">{languageNames(p).join(', ') || '--'}</td>
                   <td className="manager-cell-date">{formatDate(p.createdAt)}</td>
                   <td className="manager-cell-date">{p.updatedAt ? formatDate(p.updatedAt) : '--'}</td>
                   <td className="manager-cell-actions">
@@ -244,6 +261,14 @@ export const KidaseManager: React.FC = () => {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {pages > 1 && (
+        <div className="manager-pages">
+          <button className="manager-btn" disabled={page === 0} onClick={() => change({ page: page - 1 })}>{t('previousPage')}</button>
+          <span>{t('pageOf', { page: page + 1, pages })}</span>
+          <button className="manager-btn" disabled={page === pages - 1} onClick={() => change({ page: page + 1 })}>{t('nextPage')}</button>
         </div>
       )}
 
