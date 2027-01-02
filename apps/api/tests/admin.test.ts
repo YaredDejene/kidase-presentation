@@ -4,6 +4,7 @@ import { MongoClient, Db } from 'mongodb';
 import type { FastifyInstance } from 'fastify';
 import { createMongoRepositories, ensureIndexes } from '../src/repositories/mongo';
 import { importKidaseBackup, KidaseBackup } from '../src/importer/kidaseImporter';
+import { getContentState } from '../src/contentVersion';
 import { buildApp } from '../src/app';
 
 const templateDef = {
@@ -119,5 +120,15 @@ describe('admin auth + backup/restore', () => {
     const repos = createMongoRepositories(db);
     const restored = await repos.presentation.getById('p1');
     expect(restored).toMatchObject({ name: 'Kidase', isPrimary: true });
+  });
+
+  it('ends the restoring state with a new version, also when the import fails', async () => {
+    const before = await getContentState(db);
+    expect(before.restoring).toBe(false);
+    const res = await app.inject({ method: 'POST', url: '/api/v1/admin/restore', headers: { authorization: `Bearer ${await login()}` }, payload: { data: { ...backup.data, slides: [null] } } });
+    expect(res.statusCode).toBe(500);
+    const after = await getContentState(db);
+    expect(after.restoring).toBe(false);
+    expect(after.version).toBeGreaterThan(before.version);
   });
 });

@@ -11,14 +11,14 @@ interface Props {
   /** The server no longer accepts the token. */
   onExpired: () => void;
   onBack: () => void;
-  /** The website settings changed, so the slides behind this page are out of date. */
-  onSettingsSaved: () => void;
+  /** The website settings or the content changed, so the slides behind this page are out of date. */
+  onContentChanged: () => void;
   isDark: boolean;
 }
 
 const overlay: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 110, background: 'var(--bg)', color: 'var(--text)', overflow: 'auto' };
 
-export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, onSettingsSaved, isDark }) => {
+export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, onContentChanged, isDark }) => {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'backing' | 'restoring' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
@@ -40,6 +40,7 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, on
     try {
       const data = JSON.parse(await file.text());
       const { counts } = await restoreBackup(token, data);
+      onContentChanged();
       setStatus('done');
       setMessage(`Backup restored: ${counts.presentations} presentations, ${counts.slides} slides.`);
     } catch (e) {
@@ -72,7 +73,7 @@ export const Admin: React.FC<Props> = ({ token, onSignOut, onExpired, onBack, on
 
         <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
           <div className="admin-page" style={{ maxWidth: tab === 'data' ? 620 : 860, margin: '0 auto', padding: '34px 34px 90px' }}>
-            {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} isDark={isDark} /> : tab === 'settings' ? <AdminSettings token={token} onSignOut={onExpired} onSaved={onSettingsSaved} onUnsaved={onUnsaved} isDark={isDark} /> : (<>
+            {tab === 'churches' ? <AdminChurches token={token} onSignOut={onExpired} isDark={isDark} /> : tab === 'settings' ? <AdminSettings token={token} onSignOut={onExpired} onSaved={onContentChanged} onUnsaved={onUnsaved} isDark={isDark} /> : (<>
             <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 5px', color: 'var(--text)' }}>Data &amp; backup</h1>
             <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '0 0 22px', maxWidth: 540 }}>Backups hold all content, including templates, variables and rules, but no church accounts.</p>
 

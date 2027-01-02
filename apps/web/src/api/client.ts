@@ -51,6 +51,13 @@ let listing: { at: number; version: Promise<string> } | undefined;
 /** A page left open asks again after this long, so its next date shows what was published since. */
 const VERSION_AGE = 5 * 60_000;
 
+/** Made by a change in Admin on this page; the list is then asked for at least this version. */
+let ownVersion: number | undefined;
+export function contentChanged(version: number): void {
+  ownVersion = version;
+  if (listing) listing.at = 0;
+}
+
 function contentVersion(): Promise<string> {
   if (!listing || Date.now() - listing.at > VERSION_AGE) fetchPresentations().catch(() => { /* the version known before is used */ });
   return listing!.version;
@@ -61,7 +68,7 @@ export async function fetchPresentations(): Promise<PresentationSummary[]> {
   const early = BASE === '' ? window.__presentations : undefined;
   window.__presentations = undefined;
   // Always re-check with the server (a cheap 304 via the ETag), so content edits show up on the next load.
-  const request = early ?? fetch(`${BASE}/api/v1/presentations`, { cache: 'no-cache' });
+  const request = early ?? fetch(`${BASE}/api/v1/presentations${ownVersion ? `?v=${ownVersion}` : ''}`, { cache: 'no-cache' });
   const before = listing?.version ?? '';
   listing = { at: Date.now(), version: request.then(r => (r.ok && r.headers.get('x-content-version')) || before, () => before) };
   const res = await request;

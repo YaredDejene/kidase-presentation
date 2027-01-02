@@ -216,6 +216,29 @@ describe('public API', () => {
     } finally { await a.close(); await b.close(); }
   });
 
+  it('a pod that is behind lists at least the version the page asks for', async () => {
+    const pod = await buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, buildId: 'abc' });
+    try {
+      const list = async (q = '') => (await pod.inject({ method: 'GET', url: `/api/v1/presentations${q}` })).headers['x-content-version'];
+      const old = await list();
+      const version = await bumpContentVersion(db);
+      expect(await list()).toBe(old);
+      expect(await list(`?v=${version}`)).toBe(`${version}.abc`);
+    } finally { await pod.close(); }
+  });
+
+  it('lets nothing be kept while a restore is running', async () => {
+    const v = (await app.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version'];
+    await bumpContentVersion(db, true);
+    try {
+      const list = await app.inject({ method: 'GET', url: '/api/v1/presentations' });
+      expect(list.headers['x-content-version']).toBeUndefined();
+      const urls = ['/api/v1/presentations', `/api/v1/presentations/p1/render?date=2026-06-25&v=${v}`, '/api/v1/presentations/p1/render?date=2026-06-25', '/api/v1/readings?date=2026-10-23', '/api/v1/mahlet?year=2019'];
+      for (const url of urls) expect([url, (await app.inject({ method: 'GET', url })).headers['cache-control']]).toEqual([url, 'no-store']);
+    } finally { await bumpContentVersion(db); }
+    expect((await app.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version']).toBeTruthy();
+  });
+
   it('remembers the content version for versionTtl, but shows its own publish at once', async () => {
     const other = await buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, adminEmail: 'a', adminPassword: 'b' });
     try {

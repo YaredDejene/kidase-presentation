@@ -5,6 +5,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { setTimeout as wait } from 'node:timers/promises';
 import { brotliDecompress } from 'node:zlib';
 import jwt from '@fastify/jwt';
 import swagger from '@fastify/swagger';
@@ -12,7 +13,7 @@ import scalarApiReference from '@scalar/fastify-api-reference';
 import { Db } from 'mongodb';
 import type { Repositories, Presentation, LangSlot } from '@kidase/shared';
 import { RenderService, ReadingsService, MahletService, serviceOf, MAHLET_HEADING_TEMPLATE, MAHLET_RECITED_TEMPLATE, parseIsoDate, getOrderedLanguages, LANG_SLOTS, COUNTRIES, type Country, type RenderResult } from '@kidase/shared';
-import { getContentVersion, bumpContentVersion } from './contentVersion';
+import { getContentState, bumpContentVersion } from './contentVersion';
 import { RenderCache } from './renderCache';
 import { cachedRepositories } from './cachedRepos';
 import { createBackup, BackupData } from './backup';
@@ -86,15 +87,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Part of every render ETag so a new build invalidates what browsers kept under stale-while-revalidate.
   const build = opts.buildId || Date.now().toString(36);
   const maxAge = opts.renderMaxAge ?? 60;
-  let known: { version: Promise<number>; until: number } | undefined;
+  let known: { state: ReturnType<typeof getContentState>; until: number } | undefined;
   /** Spares the database a read per request. Another process's publish shows after at most versionTtl, our own at once. */
-  function contentVersion(): Promise<number> {
-    if (known && Date.now() < known.until) return known.version;
-    const entry = { version: getContentVersion(opts.db), until: Date.now() + (opts.versionTtl ?? 0) };
+  function contentState(): ReturnType<typeof getContentState> {
+    if (known && Date.now() < known.until) return known.state;
+    const entry = { state: getContentState(opts.db), until: Date.now() + (opts.versionTtl ?? 0) };
     known = entry;
-    entry.version.catch(() => { if (known === entry) known = undefined; });
-    return entry.version;
+    entry.state.catch(() => { if (known === entry) known = undefined; });
+    return entry.state;
   }
+  const contentVersion = async () => (await contentState()).version;
   /** The version a page asks for can be ahead of ours when another pod has just published; then the database is read again. */
   async function contentVersionFor(asked: string | undefined): Promise<number> {
     const version = await contentVersion();
@@ -102,8 +104,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     known = undefined;
     return contentVersion();
   }
-  async function raiseContentVersion(): Promise<number> {
-    const version = await bumpContentVersion(opts.db);
+  async function raiseContentVersion(restoring = false): Promise<number> {
+    const version = await bumpContentVersion(opts.db, restoring);
     known = undefined;
     return version;
   }
@@ -154,7 +156,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     reply.header('ETag', etag);
     reply.header('Cache-Control', 'public, max-age=2592000, immutable');
   }
-  /** The address names another version than the one sent, so nobody may keep this answer under it. */
+  /** For an address that names another version than the one sent, and for anything read during a restore: nobody may keep it. */
   function noStoreHeaders(reply: FastifyReply, etag: string): void {
     reply.header('ETag', etag);
     reply.header('Cache-Control', 'no-store');
@@ -167,6 +169,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   /** Serves JSON under an ETag made of its key, from the in-process cache when warm. */
   async function sendCached(req: FastifyRequest, reply: FastifyReply, key: string, produce: () => Promise<unknown>, headers = cacheHeaders) {
+    if ((await contentState()).restoring) headers = noStoreHeaders;
     const etag = `"${key}"`;
     // Cloudflare marks the tag weak (W/) when it compresses a response itself; it still names the same content.
     if (req.headers['if-none-match']?.replace(/^W\//, '') === etag) {
@@ -189,13 +192,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   }
 
   // Picker catalog: every presentation in the store, less the services the admin has hidden.
-  app.get('/api/v1/presentations', {
-    schema: { tags: ['public'], summary: 'List the presentation catalog for the picker' },
+  app.get<{ Querystring: { v?: string } }>('/api/v1/presentations', {
+    schema: {
+      tags: ['public'], summary: 'List the presentation catalog for the picker',
+      querystring: { type: 'object', properties: { v: { type: 'string', maxLength: 60, description: 'A content version the caller has just made; the answer is at least that new' } } },
+    },
   }, async (req, reply) => {
-    const cv = await contentVersion();
+    const cv = await contentVersionFor(req.query.v);
     const repos = repoCache.atVersion(cv);
-    // Viewers put this in the address of the slides (`v`).
-    reply.header('x-content-version', `${cv}.${build}`);
+    // Viewers put this in the address of the slides (`v`). Not announced during a restore, so nothing incomplete gets an address.
+    if (!(await contentState()).restoring) reply.header('x-content-version', `${cv}.${build}`);
     return sendCached(req, reply, `${cv}.${build}:plist`, async () => {
       const { showKidan, showMahlet } = await getSiteSettings(opts.db);
       const shown = { kidase: true, kidan: showKidan, mahlet: showMahlet };
@@ -439,8 +445,17 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     if (![presentations, slides].every(rows => Array.isArray(rows) && rows.length > 0)) {
       return reply.code(400).send({ error: 'This backup has no slides. Nothing was changed.' });
     }
-    const counts = await importKidaseBackup(opts.db, req.body);
-    const contentVersion = await raiseContentVersion();
+    // The import empties the collections and refills them. Raised before that, and once every pod has
+    // noticed, the version keeps the half-filled slides out of all caches; raised again at the end, also of a failed one.
+    await raiseContentVersion(true);
+    let counts: Record<string, number>;
+    let contentVersion: number;
+    try {
+      await wait(opts.versionTtl ?? 0);
+      counts = await importKidaseBackup(opts.db, req.body);
+    } finally {
+      contentVersion = await raiseContentVersion();
+    }
     return { counts, contentVersion };
   });
 
@@ -504,8 +519,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     schema: { tags: ['admin'], summary: 'Change website settings; what is left out stays as it is', security: [{ bearerAuth: [] }], body: siteSettingsChangeSchema },
   }, async req => {
     await saveSiteSettings(opts.db, req.body);
-    await raiseContentVersion();
-    return { settings: await getSiteSettings(opts.db) };
+    const contentVersion = await raiseContentVersion();
+    return { settings: await getSiteSettings(opts.db), contentVersion };
   });
 
   await app.register(async scope => registerChurchRoutes(scope, {
