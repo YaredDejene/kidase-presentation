@@ -316,7 +316,6 @@ export const App: React.FC = () => {
     (startAt < FIRST_BATCH && !quiet ? load(FIRST_BATCH) : load())
       .then(payload => {
         if (cancelled) return;
-        console.log("gitsawe context", { meta: payload.meta, context: payload.context, readings: payload.readings, titleSlide: payload.titleSlide });
         setRender(payload);
         // First load honours the shared link's slide; later reloads (date, country, mehella) keep the place.
         const wanted = pendingSlide.current;
