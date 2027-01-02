@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { MongoClient, Db } from 'mongodb';
 import type { FastifyInstance } from 'fastify';
@@ -164,6 +165,91 @@ describe('public API', () => {
     expect(afterBump.statusCode).toBe(200);
     expect(afterBump.headers.etag).not.toBe(etag);
     expect(afterBump.json().dataVersion).toBe(String(bumped));
+  });
+
+  it('answers 304 to a weak ETag on every cached route', async () => {
+    for (const url of ['/api/v1/presentations', '/api/v1/presentations/p1', '/api/v1/presentations/p1/render?date=2026-06-25', '/api/v1/mahlet?year=2019', '/api/v1/languages']) {
+      const { headers } = await app.inject({ method: 'GET', url });
+      const again = await app.inject({ method: 'GET', url, headers: { 'if-none-match': `W/${headers.etag}` } });
+      expect([url, again.statusCode]).toEqual([url, 304]);
+    }
+  });
+
+  it('sends the same render as brotli, gzip or plain', async () => {
+    const get = (encoding?: string) => app.inject({ method: 'GET', url: '/api/v1/presentations/p1/render?date=2026-06-25', headers: encoding ? { 'accept-encoding': encoding } : {} });
+    const plain = await get();
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    const brotli = await get('gzip, br');
+    expect(brotli.headers).toMatchObject({ 'content-encoding': 'br', vary: expect.stringContaining('accept-encoding') });
+    expect(brotliDecompressSync(brotli.rawPayload).toString()).toBe(plain.body);
+    const gzip = await get('gzip, br;q=0');
+    expect(gzip.headers['content-encoding']).toBe('gzip');
+    expect(gunzipSync(gzip.rawPayload).toString()).toBe(plain.body);
+  });
+
+  it('lets a render be kept for good only under the version it shows', async () => {
+    const version = async () => (await app.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version'] as string;
+    const get = async (query: string) => (await app.inject({ method: 'GET', url: `/api/v1/presentations/p1/render?${query}` })).headers['cache-control'];
+    const v = await version();
+    expect(await get(`date=2026-06-25&v=${v}`)).toBe('public, max-age=2592000, immutable');
+    expect(await get(`v=${v}`)).toBe('no-store'); // "today" changes
+    expect(await get(`date=2026-06-25&v=${v}x`)).toBe('no-store'); // another release
+    expect(await get('date=2026-06-25')).toContain('max-age=60');
+    expect((await app.inject({ method: 'GET', url: `/api/v1/presentations/nope/render?date=2026-06-25&v=${v}` })).headers['cache-control']).toBe('no-store');
+    await bumpContentVersion(db);
+    expect(await version()).not.toBe(v);
+    expect(await get(`date=2026-06-25&v=${v}`)).toBe('no-store');
+  });
+
+  it('two pods of one release agree, also right after the other one published', async () => {
+    const pod = () => buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, buildId: 'abc' });
+    const [a, b] = [await pod(), await pod()];
+    try {
+      await a.inject({ method: 'GET', url: '/api/v1/presentations' }); // a remembers the old version
+      await bumpContentVersion(db);
+      const v = (await b.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version'];
+      const url = `/api/v1/presentations/p1/render?date=2026-06-25&v=${v}`;
+      const [fromA, fromB] = [await a.inject({ method: 'GET', url }), await b.inject({ method: 'GET', url })];
+      expect(fromA.headers['cache-control']).toContain('immutable');
+      expect(fromA.headers.etag).toBe(fromB.headers.etag);
+      expect(`${fromA.json().dataVersion}.abc`).toBe(v);
+    } finally { await a.close(); await b.close(); }
+  });
+
+  it('a pod that is behind lists at least the version the page asks for', async () => {
+    const pod = await buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, buildId: 'abc' });
+    try {
+      const list = async (q = '') => (await pod.inject({ method: 'GET', url: `/api/v1/presentations${q}` })).headers['x-content-version'];
+      const old = await list();
+      const version = await bumpContentVersion(db);
+      expect(await list()).toBe(old);
+      expect(await list(`?v=${version}`)).toBe(`${version}.abc`);
+    } finally { await pod.close(); }
+  });
+
+  it('lets nothing be kept while a restore is running', async () => {
+    const v = (await app.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version'];
+    await bumpContentVersion(db, true);
+    try {
+      const list = await app.inject({ method: 'GET', url: '/api/v1/presentations' });
+      expect(list.headers['x-content-version']).toBeUndefined();
+      const urls = ['/api/v1/presentations', `/api/v1/presentations/p1/render?date=2026-06-25&v=${v}`, '/api/v1/presentations/p1/render?date=2026-06-25', '/api/v1/readings?date=2026-10-23', '/api/v1/mahlet?year=2019'];
+      for (const url of urls) expect([url, (await app.inject({ method: 'GET', url })).headers['cache-control']]).toEqual([url, 'no-store']);
+    } finally { await bumpContentVersion(db); }
+    expect((await app.inject({ method: 'GET', url: '/api/v1/presentations' })).headers['x-content-version']).toBeTruthy();
+  });
+
+  it('remembers the content version for versionTtl, but shows its own publish at once', async () => {
+    const other = await buildApp({ repos: createMongoRepositories(db), db, versionTtl: 60_000, adminEmail: 'a', adminPassword: 'b' });
+    try {
+      const version = async () => (await other.inject({ method: 'GET', url: '/api/v1/presentations/p1/render?date=2026-06-25' })).json().dataVersion;
+      const first = await version();
+      await bumpContentVersion(db);
+      expect(await version()).toBe(first);
+      const { token } = (await other.inject({ method: 'POST', url: '/api/v1/admin/login', payload: { email: 'a', password: 'b' } })).json();
+      await other.inject({ method: 'PATCH', url: '/api/v1/admin/site-settings', headers: { authorization: `Bearer ${token}` }, payload: { showKidan: true } });
+      expect(await version()).toBe(String(Number(first) + 2));
+    } finally { await other.close(); }
   });
 
   it('GET /:id/render lists matching gitsawe lines and switches with ?line=', async () => {

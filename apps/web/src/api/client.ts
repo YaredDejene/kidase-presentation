@@ -40,25 +40,49 @@ function withTitleSlide(payload: RenderPayload): RenderPayload {
 }
 
 declare global {
-  interface Window { __presentations?: Promise<Response> }
+  interface Window { __presentations?: Promise<Response>; __mahlet?: Record<string, Promise<Response> | undefined> }
 }
 
 // Empty base => same-origin (works with the Vite dev proxy and a CDN deploy).
 const BASE = import.meta.env.VITE_API_BASE ?? '';
+
+/** From the latest list request: the content version, which slide addresses carry so they can be cached for good. */
+let listing: { at: number; version: Promise<string> } | undefined;
+/** A page left open asks again after this long, so its next date shows what was published since. */
+const VERSION_AGE = 5 * 60_000;
+
+/** Made by a change in Admin on this page; the list is then asked for at least this version. */
+let ownVersion: number | undefined;
+export function contentChanged(version: number): void {
+  ownVersion = version;
+  if (listing) listing.at = 0;
+}
+
+function contentVersion(): Promise<string> {
+  if (!listing || Date.now() - listing.at > VERSION_AGE) fetchPresentations().catch(() => { /* the version known before is used */ });
+  return listing!.version;
+}
 
 export async function fetchPresentations(): Promise<PresentationSummary[]> {
   // index.html starts this same request early (keep the URL and cache option in sync); use it once, then fetch normally.
   const early = BASE === '' ? window.__presentations : undefined;
   window.__presentations = undefined;
   // Always re-check with the server (a cheap 304 via the ETag), so content edits show up on the next load.
-  const res = await (early ?? fetch(`${BASE}/api/v1/presentations`, { cache: 'no-cache' }));
+  const request = early ?? fetch(`${BASE}/api/v1/presentations${ownVersion ? `?v=${ownVersion}` : ''}`, { cache: 'no-cache' });
+  const before = listing?.version ?? '';
+  listing = { at: Date.now(), version: request.then(r => (r.ok && r.headers.get('x-content-version')) || before, () => before) };
+  const res = await request;
   if (!res.ok) throw new Error(`Failed to load presentations (${res.status})`);
   return res.json();
 }
 
 /** The days of an Ethiopian year that have a Mahlet, in date order. */
 export async function fetchMahletDays(ethYear: number): Promise<MahletDay[]> {
-  const res = await fetch(`${BASE}/api/v1/mahlet?year=${ethYear}`, { cache: 'no-cache' });
+  // index.html starts these for the opening date; each is used once.
+  const url = `/api/v1/mahlet?year=${ethYear}`;
+  const early = BASE === '' ? window.__mahlet?.[url] : undefined;
+  if (early) window.__mahlet![url] = undefined;
+  const res = await (early ?? fetch(`${BASE}${url}`, { cache: 'no-cache' }));
   if (!res.ok) throw new Error(`Failed to load the Mahlet days (${res.status})`);
   return (await res.json()).days;
 }
@@ -84,7 +108,9 @@ export async function fetchRender(
   if (line) q.set('line', line);
   if (limit) q.set('limit', String(limit));
   q.set('langs', langs);
-  const res = await fetch(`${BASE}/api/v1/presentations/${id}/render?${q.toString()}`, { cache: 'no-cache' });
+  const version = await contentVersion();
+  if (version) q.set('v', version);
+  const res = await fetch(`${BASE}/api/v1/presentations/${id}/render?${q.toString()}`, { cache: version ? 'default' : 'no-cache' });
   if (!res.ok) throw new Error(`Failed to render (${res.status})`);
   const payload = await res.json();
   payload.totalSlides ??= payload.slides.length; // responses cached before totalSlides existed

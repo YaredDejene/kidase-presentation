@@ -234,8 +234,8 @@ export const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   /** Raised by the Retry button to load again. */
   const [attempt, setAttempt] = useState(0);
-  /** Website settings were saved in Admin. The slides reload on leaving it: hiding the service on screen goes to another page. */
-  const [settingsSaved, setSettingsSaved] = useState(false);
+  /** Website settings were saved or a backup was restored in Admin. The slides reload on leaving it: hiding the service on screen goes to another page. */
+  const [contentChanged, setContentChanged] = useState(false);
 
   const [railOpen, setRailOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
   const [configOpen, setConfigOpen] = useState(false);
@@ -250,11 +250,11 @@ export const App: React.FC = () => {
   const fullscreen = apiFullscreen || manualFullscreen;
   const [screen, setScreen] = useState<'viewer' | 'admin' | 'church' | 'signin'>(RESET_TOKEN ? 'church' : 'viewer');
   useEffect(() => {
-    if (screen !== 'viewer' || !settingsSaved) return;
-    setSettingsSaved(false);
+    if (screen !== 'viewer' || !contentChanged) return;
+    setContentChanged(false);
     quietReload.current = true;
     setAttempt(n => n + 1);
-  }, [screen, settingsSaved]);
+  }, [screen, contentChanged]);
   const [adminToken, setAdminToken] = useState<string | null>(storedAdminToken);
   const updateToken = useCallback((tk: string | null) => {
     setAdminToken(tk);
@@ -316,7 +316,6 @@ export const App: React.FC = () => {
     (startAt < FIRST_BATCH && !quiet ? load(FIRST_BATCH) : load())
       .then(payload => {
         if (cancelled) return;
-        console.log("gitsawe context", { meta: payload.meta, context: payload.context, readings: payload.readings, titleSlide: payload.titleSlide });
         setRender(payload);
         // First load honours the shared link's slide; later reloads (date, country, mehella) keep the place.
         const wanted = pendingSlide.current;
@@ -898,7 +897,7 @@ export const App: React.FC = () => {
       )}
       {screen === 'admin' && adminToken && (
         <Suspense fallback={null}><Admin token={adminToken} isDark={isDark} onBack={() => setScreen('viewer')}
-          onSettingsSaved={() => setSettingsSaved(true)}
+          onContentChanged={() => setContentChanged(true)}
           onSignOut={() => { updateToken(null); setScreen('viewer'); }}
           onExpired={() => {
             // Signed in again in another tab: carry on with that token.

@@ -20,6 +20,10 @@ RUN pnpm install --filter api...
 COPY packages/shared packages/shared
 COPY apps/api apps/api
 
+# The commit, set by the deploy workflow. Pods of one release share it.
+ARG BUILD_ID=
+ENV BUILD_ID=${BUILD_ID}
+
 WORKDIR /app/apps/api
 EXPOSE 3001
 CMD ["pnpm", "exec", "tsx", "src/server.ts"]

@@ -48,6 +48,19 @@ Without the key everything else works, and reset links can be made by hand under
 
 Church accounts are in the `churches` and `church_usage` collections, which `.kidase` backups leave out on purpose. Back those up with Atlas.
 
+## Cloudflare cache rule for slides
+
+Slide addresses carry the content version and the release (`&v=<version>.<sha>`), so an address never changes its content and Cloudflare can keep it. A publish or a release changes the addresses, which means the cache never needs purging. Create the rule once, in the dashboard of kidase.org:
+
+1. Caching, Cache Rules, Create rule. Name: `Slides`.
+2. Custom filter expression, Edit expression, and paste:
+   ```
+   (starts_with(http.request.uri.path, "/api/v1/presentations/") and http.request.uri.query contains "v=")
+   ```
+   Keep the slash at the end of the path. Without it the rule also matches the presentation list, which has to reach the server to announce a new version.
+3. Eligible for cache. Edge TTL: use the cache-control header if present, bypass cache if not. Browser TTL: respect origin.
+4. Deploy. Then open kidase.org twice in private windows: the second time, the `render` requests in the browser's network tab show `cf-cache-status: HIT`.
+
 ## Deployer identity for GitHub Actions
 
 `KUBE_CONFIG` (GitHub environment `production`) should be a kubeconfig for the namespace-scoped `github-deployer` ServiceAccount, not the cluster-admin config from the node. One-time setup on the server:

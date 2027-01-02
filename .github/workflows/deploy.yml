@@ -59,6 +59,7 @@ jobs:
           context: .
           file: apps/api/Dockerfile
           push: true
+          build-args: BUILD_ID=${{ needs.meta.outputs.sha }}
           tags: |
             ghcr.io/${{ needs.meta.outputs.owner }}/kidase-api:${{ needs.meta.outputs.tag }}
             ghcr.io/${{ needs.meta.outputs.owner }}/kidase-api:${{ needs.meta.outputs.sha }}

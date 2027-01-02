@@ -1,5 +1,6 @@
 import type { LangSlot, PresentationLanguage, SlideBlock, TemplateDefinition } from '@kidase/shared';
 import type { Church } from '../church/churchApi';
+import { contentChanged } from '../api/client';
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';
 
@@ -27,7 +28,9 @@ export async function restoreBackup(token: string, data: unknown): Promise<Resto
   });
   if (res.status === 401) throw new Error('Session expired, sign in again.');
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `Restore failed (${res.status})`);
-  return res.json();
+  const result: RestoreResult = await res.json();
+  contentChanged(result.contentVersion);
+  return result;
 }
 
 export interface LineOverlap { date: string; lines: { lineId: string; name?: string; additionalInfo?: string; kidaseType?: string }[] }
@@ -76,4 +79,8 @@ async function settingsCall<T>(token: string, body?: SiteSettingsChange): Promis
   return res.json();
 }
 export const fetchSiteSettings = (token: string) => settingsCall<SiteSettingsPage>(token);
-export const saveSiteSettings = async (token: string, change: SiteSettingsChange) => (await settingsCall<{ settings: SiteSettings }>(token, change)).settings;
+export async function saveSiteSettings(token: string, change: SiteSettingsChange): Promise<SiteSettings> {
+  const { settings, contentVersion } = await settingsCall<{ settings: SiteSettings; contentVersion: number }>(token, change);
+  contentChanged(contentVersion);
+  return settings;
+}

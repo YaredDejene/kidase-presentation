@@ -66,6 +66,9 @@
   "name": "Name",
   "type": "Type",
   "allTypes": "All types",
+  "previousPage": "Previous",
+  "nextPage": "Next",
+  "pageOf": "Page {{page}} of {{pages}}",
   "slides": "Slides",
   "languages": "Languages",
 

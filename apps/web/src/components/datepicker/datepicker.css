@@ -28,7 +28,7 @@
 .dp-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; }
 .dp-weekday { text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 0; text-transform: uppercase; }
 
-.dp-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dp-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .dp-day {
   width: 100%; aspect-ratio: 1; border: none; border-radius: 6px; background: transparent; color: var(--text2);
   font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .1s;
@@ -37,8 +37,9 @@
 .dp-day--other { color: var(--border2); cursor: default; }
 .dp-day--today { color: var(--accent); font-weight: 600; position: relative; }
 .dp-day--today::after { content: ''; position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
-.dp-day--selected { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.dp-day--selected:hover:not(:disabled) { background: var(--accent-hover); }
+/* Only the button: in the Gregorian calendar the same class is also on the square cell around it. */
+.dp-day.dp-day--selected { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.dp-day.dp-day--selected:hover:not(:disabled) { background: var(--accent-hover); }
 .dp-day--selected.dp-day--today::after { background: #fff; }
 
 /* Marked days, such as those with a Mahlet. */
@@ -54,7 +55,7 @@
 
 /* react-day-picker (Gregorian) */
 .dp-dropdown--gregorian { width: 280px; }
-.dp-rdp { --rdp-day-height: 36px; --rdp-day-width: 36px; color: var(--text2); font-size: 13px; position: relative; }
+.dp-rdp { --rdp-day-height: 32px; --rdp-day-width: 32px; color: var(--text2); font-size: 13px; position: relative; }
 .dp-rdp-months { position: relative; }
 .dp-rdp-month { width: 100%; }
 .dp-rdp-nav { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; z-index: 1; pointer-events: none; }
@@ -64,8 +65,8 @@
 .dp-rdp-caption { display: flex; align-items: center; justify-content: center; height: 28px; margin-bottom: 10px; }
 .dp-rdp-caption-label { font-size: 14px; font-weight: 600; color: var(--text); }
 .dp-rdp-grid { border-collapse: collapse; width: 100%; }
-.dp-rdp-grid th, .dp-rdp-grid td { padding: 0; text-align: center; }
-.dp-rdp-day { padding: 1px; }
+.dp-rdp-grid th { padding: 0; text-align: center; }
+.dp-rdp-grid td { padding: 2px; text-align: center; }
 .dp-rdp-day .dp-day { width: var(--rdp-day-width); height: var(--rdp-day-height); aspect-ratio: auto; margin: 0 auto; }
 
 /* react-day-picker applies selected/today modifiers to the day CELL; re-apply
